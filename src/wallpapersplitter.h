@@ -12,6 +12,7 @@
 
 class ResizableImageItem;
 class QPushButton;
+class QAction;
 struct WallpaperSet;
 
 QT_BEGIN_NAMESPACE
@@ -41,6 +42,7 @@ private:
     QSize originalImageSize;
     UserPreferences preferences;
     QPushButton *previewButton{};
+    QAction *browseOnline{};
     QPushButton *saveUpdateButton{};
     std::unique_ptr<WallpaperSet> replacementSet;
     enum class LayoutMode { Original, Stretch, Panorama };

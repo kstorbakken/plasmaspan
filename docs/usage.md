@@ -140,6 +140,51 @@ To rotate saved sets automatically, see the [slideshow guide](slideshow.md). For
 different pixel densities, height offsets, or bezel gaps, see
 [physical monitor alignment](monitors.md).
 
+## Collections
+
+A set contains the crops for one wallpaper. A collection groups sets by theme.
+For example, a sunset can belong to both **Coastlines** and **Favorites** with
+one copy of its crops.
+
+1. In **Library**, highlight a set or check several. Choose **Add to collection →
+   New collection…** and enter a name. To add more, choose **All sets**, check
+   the wallpapers, and pick the name under **Add to collection**.
+2. Choose a collection in the filter to see its members. **Select all** acts on
+   the visible sets. **Remove from collection** keeps the sets in your library.
+3. Use **Manage collections** to create an empty collection or rename or delete
+   the current one. Deleting a collection keeps all sets and saved playlists.
+   **Delete selected** deletes the actual sets from the library and every collection.
+
+Membership is saved in `collections.json` in the current library folder. Renaming
+a set or replacing its crops keeps its memberships. To rotate a theme, use
+**Select collection** in the [slideshow dialog](slideshow.md).
+
+## Browse online wallpapers
+
+Online browsing is off by default. Enable it under **Settings → General** and
+choose **Open → Browse online wallpapers…**. Opening the browser requests the
+latest safe-for-work results and thumbnails from [Wallhaven](https://wallhaven.cc/).
+Enter keywords, optionally choose a ratio such as dual or triple monitor, and
+click **Search**. Searches go to Wallhaven. No account or API key is needed.
+
+Select a thumbnail to see the available actions.
+
+- **View source** opens the wallpaper page in your browser. Check the creator’s
+  terms before sharing or reusing an image.
+- **Save to Library** uses **Fill panorama** for your current monitors without
+  changing the desktop. Choose a collection or click **New…** before saving to
+  add it to a theme.
+- **Open in Editor** downloads the image for manual framing. Save it with
+  **Apply → Save to Library**, then assign collections in the Library.
+
+Both download actions keep the original JPEG or PNG (up to 64 MiB and 64
+megapixels) in the library’s `originals` folder for re-cropping. Deleting a set
+keeps that original. Disabling online browsing leaves saved images and sets
+available offline. Slideshows use local crops and never fetch new images.
+
+**r/MultiWall** opens Reddit in your web browser. Download a wallpaper there
+and use **Open image…** or drag it into the editor.
+
 ## Files and preferences
 
 Preferences follow the XDG base-directory convention and are stored in

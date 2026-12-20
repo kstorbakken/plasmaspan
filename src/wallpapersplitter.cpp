@@ -25,6 +25,7 @@
 #include "settingsdialog.h"
 #include "setlibrarydialog.h"
 #include "monitorsdialog.h"
+#include "onlinedialog.h"
 #include "ui_wallpapersplitter.h"
 
 WallpaperSplitter::WallpaperSplitter(QWidget *parent)
@@ -57,6 +58,16 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     openMenu->addAction(tr("Open image…"), this, &WallpaperSplitter::selectImage);
     auto *folderAction = openMenu->addAction(tr("Split folder…"), this, &WallpaperSplitter::splitFolder);
     folderAction->setObjectName(QStringLiteral("splitFolderAction"));
+    browseOnline = openMenu->addAction(tr("Browse online wallpapers…"), this, [this] {
+        if (!preferences.onlineWallpapers) return;
+        OnlineDialog dialog(this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        imageFile = QFileInfo(dialog.downloadedPath());
+        originalImageSize = dialog.downloadedImage().size();
+        displayImage(dialog.downloadedImage());
+    });
+    browseOnline->setObjectName("browseOnline");
+    browseOnline->setVisible(preferences.onlineWallpapers);
     openButton->setMenu(openMenu);
     auto *applyButton = ui->applyButton;
     auto *exportButton = ui->exportButton;
@@ -330,6 +341,7 @@ void WallpaperSplitter::showSettings() {
     SettingsDialog dialog(preferences, this);
     if (dialog.exec() != QDialog::Accepted) return;
     preferences = dialog.preferences();
+    browseOnline->setVisible(preferences.onlineWallpapers);
     AppSettings::save(preferences);
 }
 

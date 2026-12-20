@@ -9,6 +9,7 @@
 
 struct UserPreferences {
     bool closeAfterApply{true};
+    bool onlineWallpapers{false};
     QString inputDirectory;
     QString exportDirectory;
     QString libraryDirectory;

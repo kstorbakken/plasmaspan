@@ -3,6 +3,9 @@
 #include <QDialog>
 #include <QSet>
 #include "setlibrary.h"
+#include "collections.h"
+class QComboBox;
+class QAction;
 class WallpaperSetList;
 class QLabel;
 class QPlainTextEdit;
@@ -16,6 +19,15 @@ public:
     const WallpaperSet &setToRecrop() const { return recropSet; }
 private:
     SetLibrary library;
+    Collections collections;
+    Collections::Groups groups;
+    QComboBox *collectionFilter;
+    QPushButton *addToCollection;
+    QPushButton *removeFromCollection;
+    QAction *renameCollection;
+    QAction *deleteCollection;
+    void editCollection(bool rename, const QStringList &ids = {});
+    void refreshCollections(const QString &name);
     QList<WallpaperSet> entries;
     QSet<QString> layoutMismatches;
     QString recropSource;
@@ -32,7 +44,7 @@ private:
     QPushButton *exportButton;
     QPushButton *renameButton;
     QPushButton *deleteButton;
-    void refresh(const QString &selectedId = {});
+    void refresh(const QString &selectedId = {}, const QString &collection = {});
     void select();
     void updateBulkControls();
     void applyLockScreen();

@@ -1,4 +1,5 @@
 #include "slideshowdialog.h"
+#include "collections.h"
 #include "wallpapersetlist.h"
 
 #include <QCheckBox>
@@ -59,7 +60,15 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         dirty = true;
         nextButton->setEnabled(false);
     };
-    const auto addPlaylist = [this, playlists](const QString &title, const QString &name) {
+    Collections::Groups groups;
+    const auto loadedGroups = Collections(managedRoot).load(&groups);
+    if (!loadedGroups.success) {
+        auto *notice = new QLabel(loadedGroups.message, this);
+        notice->setTextFormat(Qt::PlainText);
+        notice->setWordWrap(true);
+        layout->addWidget(notice);
+    }
+    const auto addPlaylist = [this, playlists, &groups](const QString &title, const QString &name) {
         auto *page = new QWidget(playlists);
         auto *pageLayout = new QVBoxLayout(page);
         auto *items = new WallpaperSetList(page);
@@ -78,6 +87,24 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         down->setObjectName("moveSetDown");
         controls->addWidget(all);
         controls->addWidget(none);
+        if (!groups.isEmpty()) {
+            auto *choose = new QPushButton(tr("Select collection"), page);
+            choose->setObjectName(name + "Collection");
+            choose->setToolTip(tr("Replace this selection with the current members of a collection."));
+            auto *menu = new QMenu(choose);
+            choose->setMenu(menu);
+            for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
+                const QSet<QString> ids(it.value().cbegin(), it.value().cend());
+                menu->addAction(QString(it.key()).replace("&", "&&"), items, [items, ids] {
+                    for (int i = 0; i < items->topLevelItemCount(); ++i) {
+                        auto *item = items->topLevelItem(i);
+                        item->setCheckState(WallpaperSetList::Name,
+                            ids.contains(WallpaperSetList::setId(item)) ? Qt::Checked : Qt::Unchecked);
+                    }
+                })->setEnabled(!ids.isEmpty());
+            }
+            controls->addWidget(choose);
+        }
         controls->addStretch();
         controls->addWidget(up);
         controls->addWidget(down);

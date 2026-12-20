@@ -91,6 +91,10 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     closeAfterApply->setObjectName(QStringLiteral("closeAfterApply"));
     closeAfterApply->setChecked(preferences.closeAfterApply);
     layout->addWidget(closeAfterApply);
+    onlineWallpapers = new QCheckBox(tr("Enable Open → Browse online wallpapers… (Wallhaven)"), this);
+    onlineWallpapers->setObjectName("onlineWallpapers");
+    onlineWallpapers->setChecked(preferences.onlineWallpapers);
+    layout->addWidget(onlineWallpapers);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
                                         | QDialogButtonBox::RestoreDefaults, this);
@@ -121,6 +125,7 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
 UserPreferences SettingsDialog::preferences() const {
     UserPreferences result = initialPreferences;
     result.closeAfterApply = closeAfterApply->isChecked();
+    result.onlineWallpapers = onlineWallpapers->isChecked();
     result.inputDirectory = inputDirectory->text().trimmed();
     result.exportDirectory = exportDirectory->text().trimmed();
     result.libraryDirectory = QDir::cleanPath(libraryDirectory->text().trimmed());
@@ -163,6 +168,7 @@ void SettingsDialog::accept() {
 void SettingsDialog::resetDefaults() {
     initialPreferences = UserPreferences{};
     closeAfterApply->setChecked(true);
+    onlineWallpapers->setChecked(false);
     inputDirectory->setText(picturesDirectory());
     exportDirectory->setText(picturesDirectory());
     libraryDirectory->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath("wallpaper-splitter/sets"));

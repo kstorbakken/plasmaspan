@@ -24,6 +24,7 @@ private slots:
 private:
     UserPreferences initialPreferences;
     QCheckBox *closeAfterApply{};
+    QCheckBox *onlineWallpapers{};
     QLineEdit *inputDirectory{};
     QLineEdit *exportDirectory{};
     QLineEdit *libraryDirectory{};
