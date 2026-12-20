@@ -91,6 +91,7 @@ private:
 class OutputService {
 public:
     static QString defaultManagedRoot();
+    static OperationResult ensureOriginalsFolder(const QString &directory);
     static OperationResult saveManaged(const QImage &image, const QSize &originalSize,
                                        const QList<ScreenCrop> &screens, const QString &sourceName,
                                        const QString &sourcePath, const QString &managedRoot = {},

@@ -76,15 +76,15 @@ OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpa
     return OperationResult::ok();
 }
 
-OperationResult Wallhaven::saveOriginal(const QString &root, const QString &id, const QByteArray &bytes,
+OperationResult Wallhaven::saveOriginal(const QString &directory, const QString &id, const QByteArray &bytes,
                                         QImage *image) {
     *image = validId(id) ? OnlineProvider::decode(bytes, false) : QImage();
     if (image->isNull())
         return OperationResult::failure(OperationError::ImageLayout,
             QObject::tr("Invalid or oversized image. Choose a JPEG or PNG up to 64 megapixels."));
-    const QDir folder(QDir(root).filePath("originals"));
-    if (QFileInfo(folder.path()).isSymLink() || !QDir().mkpath(folder.path()))
-        return OperationResult::failure(OperationError::FileSystem, QObject::tr("Cannot create the originals folder."));
+    const auto ready = OutputService::ensureOriginalsFolder(directory);
+    if (!ready.success) return ready;
+    const QDir folder(directory);
     const auto path = folder.filePath(QStringLiteral("wallhaven-%1.%2")
         .arg(id, bytes.startsWith("\x89PNG") ? "png" : "jpg"));
     QFile existing(path);

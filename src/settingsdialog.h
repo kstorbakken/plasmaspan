@@ -28,6 +28,7 @@ private:
     QLineEdit *inputDirectory{};
     QLineEdit *exportDirectory{};
     QLineEdit *libraryDirectory{};
+    QLineEdit *originalsDirectory{};
     QSpinBox *previewSeconds{};
     QLineEdit *fileNameTemplate{};
     QComboBox *collisionPolicy{};

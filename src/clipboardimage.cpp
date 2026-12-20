@@ -17,10 +17,10 @@ OperationResult ClipboardImage::read(QImage *image) {
     return OperationResult::ok();
 }
 
-OperationResult ClipboardImage::save(const QString &root, const QImage &image) {
-    const QDir folder(QDir(root).filePath("originals"));
-    if (QFileInfo(folder.path()).isSymLink() || !QDir().mkpath(folder.path()))
-        return OperationResult::failure(OperationError::FileSystem, QObject::tr("Cannot create the originals folder."));
+OperationResult ClipboardImage::save(const QString &directory, const QImage &image) {
+    const auto ready = OutputService::ensureOriginalsFolder(directory);
+    if (!ready.success) return ready;
+    const QDir folder(directory);
     QTemporaryFile file(folder.filePath("clipboard-XXXXXX.png"));
     if (!file.open() || !image.save(&file, "PNG") || !file.flush())
         return OperationResult::failure(OperationError::FileSystem,

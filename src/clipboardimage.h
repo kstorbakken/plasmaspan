@@ -5,7 +5,7 @@
 
 namespace ClipboardImage {
 OperationResult read(QImage *image);
-OperationResult save(const QString &root, const QImage &image);
+OperationResult save(const QString &directory, const QImage &image);
 }
 
 #endif

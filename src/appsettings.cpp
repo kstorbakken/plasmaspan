@@ -1,5 +1,6 @@
 #include "appsettings.h"
 
+#include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -41,6 +42,10 @@ void migrateLegacySettings(QSettings &settings) {
 }
 }
 
+QString UserPreferences::originalsFolder() const {
+    return originalsDirectory.isEmpty() ? QDir(libraryDirectory).filePath("originals") : originalsDirectory;
+}
+
 UserPreferences AppSettings::load() {
     QSettings settings = userSettings();
     migrateLegacySettings(settings);
@@ -50,6 +55,7 @@ UserPreferences AppSettings::load() {
     preferences.inputDirectory = settings.value(QStringLiteral("folders/input"), picturesDirectory()).toString();
     preferences.exportDirectory = settings.value(QStringLiteral("folders/export"), picturesDirectory()).toString();
     preferences.libraryDirectory = OutputService::defaultManagedRoot();
+    preferences.originalsDirectory = settings.value("folders/originals").toString();
     preferences.previewSeconds = qBound(1, settings.value(QStringLiteral("behavior/previewSeconds"), 15).toInt(), 300);
     preferences.batchLayout = static_cast<BatchLayout>(qBound(0,
             settings.value(QStringLiteral("batch/layout"), 0).toInt(), 2));
@@ -85,6 +91,7 @@ void AppSettings::save(const UserPreferences &preferences) {
     settings.setValue(QStringLiteral("folders/input"), preferences.inputDirectory);
     settings.setValue(QStringLiteral("folders/export"), preferences.exportDirectory);
     settings.setValue(QStringLiteral("folders/library"), preferences.libraryDirectory);
+    settings.setValue("folders/originals", preferences.originalsDirectory);
     settings.setValue(QStringLiteral("behavior/previewSeconds"), preferences.previewSeconds);
     settings.setValue(QStringLiteral("batch/layout"), int(preferences.batchLayout));
     settings.setValue(QStringLiteral("batch/toLibrary"), preferences.batchToLibrary);
@@ -105,6 +112,18 @@ void AppSettings::reset() {
     settings.remove(QStringLiteral("behavior"));
     settings.remove(QStringLiteral("batch"));
     settings.remove(QStringLiteral("online"));
+}
+
+BatchLayout AppSettings::onlineLayout() {
+    bool valid = false;
+    const auto value = userSettings().value("online/saveLayout").toInt(&valid);
+    if (valid && (value == int(BatchLayout::Centered) || value == int(BatchLayout::Stretch)))
+        return static_cast<BatchLayout>(value);
+    return BatchLayout::Panorama;
+}
+
+void AppSettings::saveOnlineLayout(BatchLayout layout) {
+    userSettings().setValue("online/saveLayout", int(layout));
 }
 
 OnlinePreferences AppSettings::loadOnline(const QString &service) {

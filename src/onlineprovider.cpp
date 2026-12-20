@@ -21,15 +21,16 @@ QImage OnlineProvider::decode(const QByteArray &bytes, bool thumbnail) {
 }
 
 OperationResult OnlineProvider::saveToLibrary(const QString &root, const QString &path, const QImage &image,
-                                              const QString &collection) {
+                                              const QString &collection, BatchLayout layout) {
     QImage rendered;
     QList<ScreenCrop> screens;
     const auto prepared = BatchSplitter::prepare(image, MonitorLayout::connectedMonitors(),
-        AppSettings::loadMonitors(), BatchLayout::Panorama, &rendered, &screens);
+        AppSettings::loadMonitors(), layout, &rendered, &screens);
     if (!prepared.success) return prepared;
     const auto preferences = AppSettings::load();
     const auto saved = OutputService::saveManaged(rendered, image.size(), screens, QFileInfo(path).fileName(),
-        path, root, preferences.outputFormat, preferences.jpegQuality, rendered.size());
+        path, root, preferences.outputFormat, preferences.jpegQuality,
+        layout == BatchLayout::Panorama ? rendered.size() : QSize());
     if (!saved.success || collection.isEmpty()) return saved;
     const auto added = Collections(root).addSets(collection, {QFileInfo(saved.manifestPath).dir().dirName()});
     if (!added.success) return OperationResult::failure(added.error,

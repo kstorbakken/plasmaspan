@@ -1,7 +1,7 @@
 #ifndef WALLPAPER_SPLITTER_ONLINEPROVIDER_H
 #define WALLPAPER_SPLITTER_ONLINEPROVIDER_H
 
-#include "outputservice.h"
+#include "batchsplitter.h"
 #include <QUrl>
 #include <QWidget>
 
@@ -25,12 +25,12 @@ public:
     virtual void beginSearch(const QString &query) = 0;
     virtual QUrl pageUrl(int page) const = 0;
     virtual OperationResult readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) = 0;
-    virtual OperationResult saveOriginal(const QString &root, const QString &id,
+    virtual OperationResult saveOriginal(const QString &directory, const QString &id,
                                          const QByteArray &bytes, QImage *image) const = 0;
 
     static QImage decode(const QByteArray &bytes, bool thumbnail);
     static OperationResult saveToLibrary(const QString &root, const QString &path, const QImage &image,
-                                         const QString &collection);
+                                         const QString &collection, BatchLayout layout);
 signals:
     void filtersChanged();
 };

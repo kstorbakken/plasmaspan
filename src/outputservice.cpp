@@ -449,6 +449,20 @@ QString OutputService::defaultManagedRoot() {
     return configured.isEmpty() || !QFileInfo(configured).isAbsolute() ? fallback : configured;
 }
 
+OperationResult OutputService::ensureOriginalsFolder(const QString &directory) {
+    const QFileInfo folder(directory);
+    if (!folder.isAbsolute())
+        return OperationResult::failure(OperationError::Arguments,
+            QObject::tr("Enter the full path to the originals folder."));
+    if (folder.isSymLink())
+        return OperationResult::failure(OperationError::FileSystem,
+            QObject::tr("Select the destination folder directly instead of its symbolic link."));
+    if (!QDir().mkpath(directory))
+        return OperationResult::failure(OperationError::FileSystem,
+            QObject::tr("Could not create the originals folder at %1.").arg(directory));
+    return OperationResult::ok();
+}
+
 OperationResult OutputService::applyManaged(const QImage &image,
                                             const QSize &originalSize,
                                             const QList<ScreenCrop> &screens,

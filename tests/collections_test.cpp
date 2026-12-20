@@ -187,6 +187,39 @@ private slots:
         QVERIFY(!settings.preferences().onlineWallpapers);
     }
 
+    void originalsFolderSettings() {
+        QTemporaryDir temp;
+        auto preferences = AppSettings::load();
+        preferences.libraryDirectory = temp.filePath("library");
+        QCOMPARE(preferences.originalsFolder(), temp.filePath("library/originals"));
+        SettingsDialog settings(preferences);
+        auto *folder = settings.findChild<QLineEdit *>("originalsDirectory");
+        QVERIFY(folder && folder->text().isEmpty());
+        QCOMPARE(folder->placeholderText(), preferences.originalsFolder());
+        settings.findChild<QLineEdit *>("libraryDirectory")->setText(temp.filePath("other"));
+        QCOMPARE(folder->placeholderText(), temp.filePath("other/originals"));
+        const auto custom = temp.filePath("Pictures/Original images");
+        folder->setText(custom);
+        settings.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QCOMPARE(settings.result(), int(QDialog::Accepted));
+        QVERIFY(QDir(custom).exists());
+        AppSettings::save(settings.preferences());
+        QCOMPARE(AppSettings::load().originalsFolder(), custom);
+        QCOMPARE(AppSettings::load().libraryDirectory, temp.filePath("other"));
+        SettingsDialog reopened(AppSettings::load());
+        QCOMPARE(reopened.findChild<QLineEdit *>("originalsDirectory")->text(), custom);
+        reopened.findChild<QLineEdit *>("originalsDirectory")->clear();
+        QCOMPARE(reopened.preferences().originalsFolder(), temp.filePath("other/originals"));
+        reopened.findChild<QLineEdit *>("originalsDirectory")->setText(custom);
+        reopened.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::RestoreDefaults)->click();
+        QVERIFY(reopened.preferences().originalsDirectory.isEmpty());
+        QVERIFY(!OutputService::ensureOriginalsFolder("relative").success);
+        QFile file(temp.filePath("file"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QVERIFY(!OutputService::ensureOriginalsFolder(file.fileName()).success);
+    }
+
     void validateSearchAndDownload() {
         const auto url = Wallhaven::searchUrl("night +sky & water", {{"ratios", "32x9"}}, 2);
         const QUrlQuery params(url);
@@ -213,20 +246,21 @@ private slots:
         }
         QVERIFY(!Wallhaven::parsePage("not json", &results, &pages).success);
         QTemporaryDir temp;
+        const auto originals = temp.filePath("originals");
         QImage image;
-        QVERIFY(!Wallhaven::saveOriginal(temp.path(), "ab1234", "not image data", &image).success);
-        QVERIFY(!Wallhaven::saveOriginal(temp.path(), "../bad", wallpaper(), &image).success);
-        QVERIFY(!QDir(temp.filePath("originals")).exists());
-        const auto saved = Wallhaven::saveOriginal(temp.path(), "ab1234", wallpaper(), &image);
+        QVERIFY(!Wallhaven::saveOriginal(originals, "ab1234", "not image data", &image).success);
+        QVERIFY(!Wallhaven::saveOriginal(originals, "../bad", wallpaper(), &image).success);
+        QVERIFY(!QDir(originals).exists());
+        const auto saved = Wallhaven::saveOriginal(originals, "ab1234", wallpaper(), &image);
         QVERIFY2(saved.success, qPrintable(saved.message));
         QCOMPARE(image.size(), QSize(320, 90));
         QCOMPARE(QFileInfo(saved.paths.first()).fileName(), "wallhaven-ab1234.png");
-        QCOMPARE(Wallhaven::saveOriginal(temp.path(), "ab1234", wallpaper(), &image).paths, saved.paths);
+        QCOMPARE(Wallhaven::saveOriginal(originals, "ab1234", wallpaper(), &image).paths, saved.paths);
         QFile modified(saved.paths.first());
         QVERIFY(modified.open(QIODevice::WriteOnly | QIODevice::Truncate));
         modified.write("changed");
         modified.close();
-        QVERIFY(!Wallhaven::saveOriginal(temp.path(), "ab1234", wallpaper(), &image).success);
+        QVERIFY(!Wallhaven::saveOriginal(originals, "ab1234", wallpaper(), &image).success);
         QVERIFY(modified.open(QIODevice::ReadOnly));
         QCOMPARE(modified.readAll(), "changed");
     }
@@ -376,10 +410,18 @@ private slots:
         QCOMPARE(gallery.currentRow(), 3);
     }
 
+    void pasteInEditor_data() {
+        QTest::addColumn<bool>("customFolder");
+        QTest::newRow("default") << false;
+        QTest::newRow("custom") << true;
+    }
+
     void pasteInEditor() {
+        QFETCH(bool, customFolder);
         QTemporaryDir temp;
         auto prefs = AppSettings::load();
         prefs.libraryDirectory = temp.path();
+        if (customFolder) prefs.originalsDirectory = temp.filePath("pasted images");
         AppSettings::save(prefs);
         WallpaperSplitter editor;
         editor.show();
@@ -399,7 +441,8 @@ private slots:
         const auto sets = SetLibrary(temp.path()).sets();
         QCOMPARE(sets.size(), 1);
         const auto source = sets.first().manifest.value("sourcePath").toString();
-        QVERIFY(source.startsWith(temp.filePath("originals/clipboard-")));
+        QCOMPARE(QFileInfo(source).absolutePath(), prefs.originalsFolder());
+        QVERIFY(QFileInfo(source).fileName().startsWith("clipboard-"));
         QCOMPARE(QImage(source), image);
         QCOMPARE(AppSettings::load().inputDirectory, prefs.inputDirectory);
     }
@@ -408,6 +451,7 @@ private slots:
         QTemporaryDir temp;
         auto prefs = AppSettings::load();
         prefs.libraryDirectory = temp.path();
+        prefs.originalsDirectory = temp.filePath("my-pastes");
         AppSettings::save(prefs);
         QVERIFY(Collections(temp.path()).create("Clipboard").success);
         Network network;
@@ -437,6 +481,9 @@ private slots:
         QCOMPARE(gallery->count(), 2);
         QVERIFY(!QDir(temp.filePath("originals")).exists());
         browser.findChild<QComboBox *>("onlineCollection")->setCurrentIndex(1);
+        auto *layout = browser.findChild<QComboBox *>("onlineSaveLayout");
+        QCOMPARE(layout->currentData().toInt(), int(BatchLayout::Panorama));
+        layout->setCurrentIndex(layout->findData(int(BatchLayout::Centered)));
         browser.findChild<QPushButton *>("onlineSave")->click();
         const auto entries = SetLibrary(temp.path()).sets();
         QCOMPARE(entries.size(), 1);
@@ -444,7 +491,11 @@ private slots:
         QVERIFY(Collections(temp.path()).load(&groups).success);
         QCOMPARE(groups.value("Clipboard"), QStringList{entries.first().id});
         const auto path = entries.first().manifest.value("sourcePath").toString();
+        QCOMPARE(QFileInfo(path).absolutePath(), prefs.originalsDirectory);
         QCOMPARE(QImage(path), image);
+        const auto framing = SetLibrary::framing(entries.first(), image);
+        QVERIFY(framing.sourceMappingKnown && framing.panoramaSize.isEmpty());
+        QCOMPARE(framing.renderedSize, image.size());
         browser.findChild<QPushButton *>("onlineEdit")->click();
         QCOMPARE(browser.downloadedImage(), image);
         QCOMPARE(browser.downloadedPath(), path);
@@ -452,11 +503,23 @@ private slots:
         QApplication::clipboard()->clear();
     }
 
+    void browseAndImport_data() {
+        QTest::addColumn<int>("layout");
+        QTest::addColumn<bool>("customFolder");
+        QTest::newRow("fill-default") << int(BatchLayout::Panorama) << false;
+        QTest::newRow("stretch-custom") << int(BatchLayout::Stretch) << true;
+        QTest::newRow("center-custom") << int(BatchLayout::Centered) << true;
+    }
+
     void browseAndImport() {
+        QFETCH(int, layout);
+        QFETCH(bool, customFolder);
         QTemporaryDir temp;
         auto prefs = AppSettings::load();
         prefs.libraryDirectory = temp.path();
         prefs.onlineWallpapers = true;
+        QTemporaryDir originals;
+        if (customFolder) prefs.originalsDirectory = originals.filePath("wallpapers");
         AppSettings::save(prefs);
         QVERIFY(Collections(temp.path()).create("Sky").success);
         Network network;
@@ -471,13 +534,26 @@ private slots:
         QCOMPARE(network.urls.last().host(), "th.wallhaven.cc");
         QVERIFY(SetLibrary(temp.path()).sets().isEmpty());
         gallery->setCurrentRow(0);
+        auto *mode = browser.findChild<QComboBox *>("onlineSaveLayout");
+        QCOMPARE(mode->currentData().toInt(), int(BatchLayout::Panorama));
+        mode->setCurrentIndex(mode->findData(layout));
         browser.findChild<QComboBox *>("onlineCollection")->setCurrentIndex(1);
         browser.findChild<QPushButton *>("onlineSave")->click();
+        QVERIFY(!mode->isEnabled());
         QTRY_COMPARE(SetLibrary(temp.path()).sets().size(), 1);
+        QVERIFY(mode->isEnabled());
         const auto set = SetLibrary(temp.path()).sets().first();
         QVERIFY(set.problem.isEmpty());
         const auto path = set.manifest.value("sourcePath").toString();
+        QCOMPARE(QFileInfo(path).absolutePath(), prefs.originalsFolder());
         QVERIFY(QFileInfo::exists(path));
+        if (customFolder) QVERIFY(!QDir(temp.filePath("originals")).exists());
+        const auto framing = SetLibrary::framing(set, QImage(path));
+        QVERIFY(framing.sourceMappingKnown);
+        QCOMPARE(!framing.panoramaSize.isEmpty(), layout == int(BatchLayout::Panorama));
+        QRectF bounds;
+        for (const auto &screen : MonitorLayout::connectedMonitors()) bounds |= QRectF(screen.desktopGeometry);
+        QCOMPARE(framing.renderedSize, layout == int(BatchLayout::Centered) ? QSize(320, 90) : bounds.size().toSize());
         Collections::Groups groups;
         QVERIFY(Collections(temp.path()).load(&groups).success);
         QCOMPARE(groups.value("Sky"), QStringList{set.id});
@@ -487,7 +563,10 @@ private slots:
         QCOMPARE(browser.downloadedImage().size(), QSize(320, 90));
         QCOMPARE(SetLibrary(temp.path()).sets().size(), 1);
         network.status = 429;
+        AppSettings::save(prefs); // Main window preferences must not overwrite the gallery layout.
+        QCOMPARE(AppSettings::load().batchLayout, BatchLayout::Centered);
         OnlineDialog limited(nullptr, &network);
+        QCOMPARE(limited.findChild<QComboBox *>("onlineSaveLayout")->currentData().toInt(), layout);
         QTRY_VERIFY(limited.findChild<QLabel *>("onlineStatus")->text().contains("limit"));
     }
 };

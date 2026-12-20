@@ -14,6 +14,8 @@ struct UserPreferences {
     QString inputDirectory;
     QString exportDirectory;
     QString libraryDirectory;
+    QString originalsDirectory;
+    QString originalsFolder() const;
     int previewSeconds{15};
     BatchLayout batchLayout{BatchLayout::Centered};
     bool batchToLibrary{false};
@@ -34,6 +36,8 @@ public:
     static UserPreferences load();
     static void save(const UserPreferences &preferences);
     static void reset();
+    static BatchLayout onlineLayout();
+    static void saveOnlineLayout(BatchLayout layout);
     static OnlinePreferences loadOnline(const QString &service);
     static void saveOnline(const QString &service, const OnlinePreferences &preferences);
     static MonitorPreferences loadMonitors();

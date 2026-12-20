@@ -10,7 +10,7 @@ namespace Wallhaven {
 QUrl searchUrl(const QString &query, const QVariantMap &filters, int page, const QString &seed = {});
 OperationResult parsePage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage,
                           const QString &purity = "100", QString *seed = nullptr);
-OperationResult saveOriginal(const QString &root, const QString &id, const QByteArray &bytes,
+OperationResult saveOriginal(const QString &directory, const QString &id, const QByteArray &bytes,
                              QImage *image);
 }
 
@@ -24,9 +24,9 @@ public:
     void beginSearch(const QString &query) override;
     QUrl pageUrl(int page) const override;
     OperationResult readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) override;
-    OperationResult saveOriginal(const QString &root, const QString &id,
+    OperationResult saveOriginal(const QString &directory, const QString &id,
                                  const QByteArray &bytes, QImage *image) const override {
-        return Wallhaven::saveOriginal(root, id, bytes, image);
+        return Wallhaven::saveOriginal(directory, id, bytes, image);
     }
 
 private:

@@ -34,8 +34,8 @@ link or a page address won't download the file. Copying a thumbnail gives you
 only the thumbnail's pixels.
 
 Pasted images can be up to 64 megapixels. The app keeps the image in memory
-until you save a set or apply it. At that point it saves a PNG in the library’s
-`originals` folder so you can adjust the framing later.
+until you save a set or apply it. At that point it saves a PNG in the
+[originals folder](#files-and-preferences) so you can adjust the framing later.
 
 ## Fit the image
 
@@ -201,15 +201,19 @@ window. Select a thumbnail to see the available actions.
 
 - **View source** opens the wallpaper page in your browser. Check the creator’s
   terms before sharing or reusing an image.
-- **Save to Library** uses **Fill panorama** for your current monitors without
-  changing the desktop. Choose a collection or click **New…** before saving to
-  add it to a theme.
+- **Save to Library** creates a set for your current monitors without changing
+  the desktop. **Library layout** controls how downloads and pasted images are
+  framed. **Fill panorama** (the default) fills the layout proportionally.
+  **Centered largest fit** takes the largest centered crop at the original
+  resolution. **Stretch across screens** fits the whole image and may change its
+  proportions. The browser remembers this choice separately from **Split folder**.
+  Choose a collection or click **New…** before saving to add the set to a theme.
 - **Open in Editor** downloads the image for manual framing. Save it with
   **Apply → Save to Library**, then assign collections in the Library.
 
 Both download actions keep the original JPEG or PNG (up to 64 MiB and 64
-megapixels) in the library’s `originals` folder for re-cropping. Deleting a set
-keeps that original. Disabling online browsing leaves saved images and sets
+megapixels) in the [originals folder](#files-and-preferences) for re-cropping.
+Deleting a set keeps that original. Disabling online browsing leaves saved images and sets
 available offline. Slideshows use local crops and never fetch new images.
 
 **r/MultiWall** opens Reddit in your web browser. After you
@@ -225,6 +229,12 @@ Preferences follow the XDG base-directory convention and are stored in
 versions are migrated automatically. Managed wallpaper sets created by
 the **Apply** menu or a library batch are stored in
 `~/.local/share/wallpaper-splitter/sets` by default, or in your configured library folder.
+
+Use **Settings → General → Originals folder** to choose where new downloads
+and pasted images are saved. Select a folder with **Browse** or enter its full
+path. Clear the field to use the `originals` subfolder of the current library.
+Changing this setting leaves existing originals and their saved paths in place.
+Library crops and exports still use their own folders.
 
 Exports belong to you. Applied crops and their JSON manifest are kept in the
 library so Plasma can keep referencing them after the app closes. Applying a set

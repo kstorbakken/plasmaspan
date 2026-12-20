@@ -25,8 +25,10 @@
 #include <QVBoxLayout>
 
 OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
-    : QDialog(parent), root(OutputService::defaultManagedRoot()),
-      network(manager ? manager : new QNetworkAccessManager(this)) {
+    : QDialog(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
+    const auto preferences = AppSettings::load();
+    root = preferences.libraryDirectory;
+    originalsFolder = preferences.originalsFolder();
     setWindowTitle(tr("Browse online wallpapers"));
     resize(940, 720);
     auto *layout = new QVBoxLayout(this);
@@ -91,9 +93,38 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     navigation->addWidget(pageLabel);
     navigation->addWidget(next);
     layout->addLayout(navigation);
-    auto *help = new QLabel(tr("Save to Library uses Fill panorama and keeps the original image for later editing."), this);
-    help->setWordWrap(true);
-    layout->addWidget(help);
+    auto *framing = new QHBoxLayout;
+    saveLayout = new QComboBox(this);
+    saveLayout->setObjectName("onlineSaveLayout");
+    saveLayout->setAccessibleName(tr("Library layout"));
+    saveLayout->addItem(tr("Fill panorama"), int(BatchLayout::Panorama));
+    saveLayout->addItem(tr("Centered largest fit"), int(BatchLayout::Centered));
+    saveLayout->addItem(tr("Stretch across screens"), int(BatchLayout::Stretch));
+    saveLayout->setCurrentIndex(saveLayout->findData(int(AppSettings::onlineLayout())));
+    auto *hint = new QLabel(this);
+    hint->setWordWrap(true);
+    const auto updateHint = [this, hint] {
+        switch (static_cast<BatchLayout>(saveLayout->currentData().toInt())) {
+        case BatchLayout::Panorama:
+            hint->setText(tr("Fill all screens proportionally, cropping excess edges."));
+            break;
+        case BatchLayout::Centered:
+            hint->setText(tr("Take the largest centered crop at the image’s original resolution."));
+            break;
+        case BatchLayout::Stretch:
+            hint->setText(tr("Fit the whole image across all screens. This can change its proportions."));
+            break;
+        }
+    };
+    updateHint();
+    connect(saveLayout, &QComboBox::currentIndexChanged, this, [this, updateHint] {
+        AppSettings::saveOnlineLayout(static_cast<BatchLayout>(saveLayout->currentData().toInt()));
+        updateHint();
+    });
+    framing->addWidget(new QLabel(tr("Library layout"), this));
+    framing->addWidget(saveLayout);
+    framing->addWidget(hint, 1);
+    layout->addLayout(framing);
     auto *actions = new QHBoxLayout;
     source = new QPushButton(tr("View source ↗"), this);
     edit = new QPushButton(tr("Open in Editor"), this);
@@ -284,6 +315,7 @@ void OnlineDialog::updateActions() {
     presets->setEnabled(!downloading);
     reset->setEnabled(!downloading);
     search->setEnabled(!downloading);
+    saveLayout->setEnabled(!downloading);
     collection->setEnabled(!downloading);
     newCollection->setEnabled(!downloading);
     previous->setEnabled(!downloading && page > 1);
@@ -383,7 +415,7 @@ void OnlineDialog::importSelected(bool openEditor) {
     const int index = gallery->currentItem()->data(Qt::UserRole).toInt();
     if (index < 0) {
         if (!openEditor && pastedPath.isEmpty()) {
-            const auto result = ClipboardImage::save(root, pasted);
+            const auto result = ClipboardImage::save(originalsFolder, pasted);
             if (!result.success) {
                 status->setText(result.message);
                 return;
@@ -405,7 +437,7 @@ void OnlineDialog::importSelected(bool openEditor) {
             return;
         }
         QImage image;
-        const auto original = provider->saveOriginal(root, item.id, bytes, &image);
+        const auto original = provider->saveOriginal(originalsFolder, item.id, bytes, &image);
         if (!original.success) {
             status->setText(original.message);
             return;
@@ -422,7 +454,8 @@ void OnlineDialog::finishImport(bool openEditor, const QString &original, const 
         return;
     }
     const auto group = collection->currentData().toString();
-    const auto saved = OnlineProvider::saveToLibrary(root, original, image, group);
+    const auto saved = OnlineProvider::saveToLibrary(root, original, image, group,
+        static_cast<BatchLayout>(saveLayout->currentData().toInt()));
     if (!saved.success) status->setText(saved.message);
     else status->setText(group.isEmpty() ? tr("Saved %1 to the Library.").arg(name)
                                          : tr("Saved %1 to “%2”.").arg(name, group));

@@ -25,6 +25,7 @@ public:
     const QImage &downloadedImage() const { return downloaded; }
 private:
     QString root;
+    QString originalsFolder;
     QString path;
     QImage downloaded;
     QImage pasted;
@@ -40,6 +41,7 @@ private:
     QPushButton *reset;
     QTimer *refresh;
     QVariantMap savedFilters;
+    QComboBox *saveLayout;
     QComboBox *collection;
     OnlineGallery *gallery;
     QLabel *status;

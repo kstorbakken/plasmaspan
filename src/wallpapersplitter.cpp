@@ -287,7 +287,7 @@ void WallpaperSplitter::exportWallpapers() {
 
 OperationResult WallpaperSplitter::saveClipboardOriginal() {
     if (pendingClipboard.isNull()) return OperationResult::ok();
-    const auto saved = ClipboardImage::save(OutputService::defaultManagedRoot(), pendingClipboard);
+    const auto saved = ClipboardImage::save(preferences.originalsFolder(), pendingClipboard);
     if (saved.success) {
         imageFile = QFileInfo(saved.paths.first());
         pendingClipboard = {};
