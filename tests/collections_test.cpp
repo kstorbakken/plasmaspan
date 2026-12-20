@@ -1,5 +1,6 @@
 #include "collections.h"
 #include "onlinedialog.h"
+#include "wallhaven.h"
 #include "setlibrarydialog.h"
 #include "settingsdialog.h"
 #include "slideshowdialog.h"
@@ -10,7 +11,10 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
 #include <QListWidget>
 #include <QMenu>
 #include <QNetworkAccessManager>
@@ -181,7 +185,7 @@ private slots:
     }
 
     void validateSearchAndDownload() {
-        const auto url = Wallhaven::searchUrl("night +sky & water", "32x9", 2);
+        const auto url = Wallhaven::searchUrl("night +sky & water", {{"ratios", "32x9"}}, 2);
         const QUrlQuery params(url);
         QCOMPARE(params.queryItemValue("q", QUrl::FullyDecoded), "night +sky & water");
         QCOMPARE(params.queryItemValue("purity"), "100");
@@ -224,6 +228,126 @@ private slots:
         QCOMPARE(modified.readAll(), "changed");
     }
 
+    void wallhavenFilters() {
+        WallhavenProvider provider;
+        provider.restoreFilters({{"categories", "000"}, {"purity", "111"}, {"ratios", "invalid"}});
+        const auto defaults = provider.filters();
+        QCOMPARE(defaults.value("categories").toString(), "111");
+        QCOMPARE(defaults.value("purity").toString(), "100");
+        QCOMPARE(defaults.value("topRange").toString(), "1M");
+        QVERIFY(defaults.value("ratios").toString().isEmpty());
+
+        provider.restoreFilters({{"categories", "101"}, {"purity", "110"}, {"ratios", "32x9"},
+                                 {"resolution", "3840x1080"}, {"match", "exact"}, {"colors", "0066cc"},
+                                 {"sorting", "toplist"}, {"order", "asc"}, {"topRange", "1w"}});
+        provider.beginSearch("lake");
+        const QUrlQuery params(provider.pageUrl(2));
+        QCOMPARE(params.queryItemValue("categories"), "101");
+        QCOMPARE(params.queryItemValue("purity"), "110");
+        QCOMPARE(params.queryItemValue("order"), "asc");
+        QCOMPARE(params.queryItemValue("topRange"), "1w");
+        QCOMPARE(params.queryItemValue("sorting"), "toplist");
+        QCOMPARE(params.queryItemValue("resolutions"), "3840x1080");
+        QVERIFY(!params.hasQueryItem("atleast"));
+        QCOMPARE(params.queryItemValue("colors"), "0066cc");
+        QCOMPARE(params.queryItemValue("ratios"), "32x9");
+        QCOMPARE(params.queryItemValue("page"), "2");
+        const auto sketchy = QByteArray(page).replace("sfw", "sketchy");
+        QList<OnlineWallpaper> items;
+        int pages;
+        QVERIFY(provider.readPage(sketchy, &items, &pages).success);
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().source.toString(), "https://wallhaven.cc/w/ab1234");
+        QVERIFY(provider.readPage(QByteArray(page).replace("sfw", "nsfw"), &items, &pages).success);
+        QVERIFY(items.isEmpty());
+        QVERIFY(Wallhaven::parsePage(sketchy, &items, &pages).success);
+        QVERIFY(items.isEmpty());
+
+        provider.restoreFilters({{"sorting", "random"}, {"purity", "010"}, {"resolution", "1920x1080"}});
+        provider.beginSearch({});
+        QVERIFY(provider.readPage(page, &items, &pages).success);
+        QVERIFY(items.isEmpty());
+        const auto seeded = QByteArray(sketchy).replace(R"("last_page":2)", R"("last_page":2,"seed":"a7Bp9Z")");
+        QVERIFY(provider.readPage(seeded, &items, &pages).success);
+        QCOMPARE(items.size(), 1);
+        const QUrlQuery random(provider.pageUrl(2));
+        QCOMPARE(random.queryItemValue("atleast"), "1920x1080");
+        QVERIFY(!random.hasQueryItem("resolutions"));
+        QVERIFY(!random.hasQueryItem("topRange"));
+        QVERIFY(!random.hasQueryItem("order"));
+        QCOMPARE(random.queryItemValue("seed"), "a7Bp9Z");
+        provider.beginSearch({});
+        QVERIFY(!QUrlQuery(provider.pageUrl(1)).hasQueryItem("seed"));
+    }
+
+    void stickyFiltersAndPresets() {
+        Network network;
+        {
+            OnlineDialog browser(nullptr, &network);
+            auto *service = browser.findChild<QComboBox *>("onlineService");
+            QCOMPARE(service->currentData().toString(), "wallhaven");
+            auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+            QTRY_COMPARE(gallery->count(), 1);
+            browser.findChild<QLineEdit *>("onlineQuery")->setText("lake");
+            browser.findChild<QPushButton *>("onlineSearch")->click();
+            browser.findChild<QCheckBox *>("wallhavenCategory1")->click();
+            browser.findChild<QCheckBox *>("wallhavenCategory2")->click();
+            browser.findChild<QCheckBox *>("wallhavenCategory0")->click();
+            QVERIFY(browser.findChild<QCheckBox *>("wallhavenCategory0")->isChecked());
+            browser.findChild<QComboBox *>("wallhavenRatio")->setCurrentIndex(2);
+            browser.findChild<QComboBox *>("wallhaven_purity")->setCurrentIndex(1);
+            QCOMPARE(gallery->count(), 0);
+            const auto before = network.urls.size();
+            QTRY_COMPARE(gallery->count(), 1);
+            const QUrlQuery search(network.urls.at(before));
+            QCOMPARE(search.queryItemValue("q"), "lake");
+            QCOMPARE(search.queryItemValue("categories"), "100");
+            QCOMPARE(search.queryItemValue("purity"), "110");
+            QCOMPARE(search.queryItemValue("ratios"), "32x9");
+            auto *menu = browser.findChild<QPushButton *>("filterPresets")->menu();
+            menu->aboutToShow();
+            QTimer::singleShot(0, [] {
+                auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                QVERIFY(input);
+                input->setTextValue("Dual / blue");
+                input->accept();
+            });
+            menu->actions().first()->trigger();
+            QVERIFY(AppSettings::loadOnline("wallhaven").presets.contains("Dual / blue"));
+        }
+        QVERIFY(AppSettings::loadOnline("anotherService").presets.isEmpty());
+        OnlineDialog reopened(nullptr, &network);
+        const QUrlQuery restored(network.urls.last());
+        QCOMPARE(restored.queryItemValue("purity"), "110");
+        QCOMPARE(restored.queryItemValue("categories"), "100");
+        QCOMPARE(restored.queryItemValue("ratios"), "32x9");
+        QVERIFY(!restored.hasQueryItem("q"));
+        reopened.findChild<QPushButton *>("resetFilters")->click();
+        auto *gallery = reopened.findChild<QListWidget *>("onlineGallery");
+        QTRY_COMPARE(gallery->count(), 1);
+        const auto reset = AppSettings::loadOnline("wallhaven");
+        QCOMPARE(reset.filters.value("purity").toString(), "100");
+        QCOMPARE(reset.filters.value("categories").toString(), "111");
+        QVERIFY(reset.filters.value("ratios").toString().isEmpty());
+        QCOMPARE(reset.presets.size(), 1);
+        auto *menu = reopened.findChild<QPushButton *>("filterPresets")->menu();
+        menu->aboutToShow();
+        const auto preset = menu->actions().at(2);
+        QCOMPARE(preset->text(), "Dual / blue");
+        QVERIFY(!preset->isChecked());
+        preset->trigger();
+        QCOMPARE(AppSettings::loadOnline("wallhaven").filters, reset.presets.first().toMap());
+        menu->aboutToShow();
+        QVERIFY(menu->actions().at(2)->isChecked());
+        QTimer::singleShot(0, [] {
+            auto *question = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(question);
+            question->button(QMessageBox::Yes)->click();
+        });
+        menu->actions().last()->menu()->actions().first()->trigger();
+        QVERIFY(AppSettings::loadOnline("wallhaven").presets.isEmpty());
+    }
+
     void browseAndImport() {
         QTemporaryDir temp;
         auto prefs = AppSettings::load();
@@ -234,17 +358,18 @@ private slots:
         Network network;
         OnlineDialog browser(nullptr, &network);
         browser.show();
-        auto *gallery = browser.findChild<QListWidget *>("wallhavenGallery");
-        auto *search = browser.findChild<QPushButton *>("wallhavenSearch");
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        auto *search = browser.findChild<QPushButton *>("onlineSearch");
         search->click(); // cancel an outstanding search
         QTRY_COMPARE(gallery->count(), 1);
         QTRY_VERIFY(!gallery->item(0)->icon().isNull());
+        QCOMPARE(gallery->iconSize().height(), 56);
         QVERIFY(gallery->visualItemRect(gallery->item(0)).height() >= gallery->iconSize().height());
         QCOMPARE(network.urls.last().host(), "th.wallhaven.cc");
         QVERIFY(SetLibrary(temp.path()).sets().isEmpty());
         gallery->setCurrentRow(0);
-        browser.findChild<QComboBox *>("wallhavenCollection")->setCurrentIndex(1);
-        browser.findChild<QPushButton *>("wallhavenSave")->click();
+        browser.findChild<QComboBox *>("onlineCollection")->setCurrentIndex(1);
+        browser.findChild<QPushButton *>("onlineSave")->click();
         QTRY_COMPARE(SetLibrary(temp.path()).sets().size(), 1);
         const auto set = SetLibrary(temp.path()).sets().first();
         QVERIFY(set.problem.isEmpty());
@@ -253,14 +378,14 @@ private slots:
         Collections::Groups groups;
         QVERIFY(Collections(temp.path()).load(&groups).success);
         QCOMPARE(groups.value("Sky"), QStringList{set.id});
-        browser.findChild<QPushButton *>("wallhavenEdit")->click();
+        browser.findChild<QPushButton *>("onlineEdit")->click();
         QTRY_COMPARE(browser.downloadedPath(), path);
         QCOMPARE(browser.result(), int(QDialog::Accepted));
         QCOMPARE(browser.downloadedImage().size(), QSize(320, 90));
         QCOMPARE(SetLibrary(temp.path()).sets().size(), 1);
         network.status = 429;
         OnlineDialog limited(nullptr, &network);
-        QTRY_VERIFY(limited.findChild<QLabel *>("wallhavenStatus")->text().contains("limit"));
+        QTRY_VERIFY(limited.findChild<QLabel *>("onlineStatus")->text().contains("limit"));
     }
 };
 

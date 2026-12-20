@@ -1,23 +1,41 @@
 #ifndef WALLPAPER_SPLITTER_WALLHAVEN_H
 #define WALLPAPER_SPLITTER_WALLHAVEN_H
 
-#include "outputservice.h"
-#include <QUrl>
+#include "onlineprovider.h"
 
-struct OnlineWallpaper {
-    QString id;
-    QSize size;
-    QUrl thumbnail;
-    QUrl original;
-};
+class QCheckBox;
+class QComboBox;
 
 namespace Wallhaven {
-QUrl searchUrl(const QString &query, const QString &ratio, int page);
-OperationResult parsePage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage);
-QImage decode(const QByteArray &bytes, bool thumbnail);
+QUrl searchUrl(const QString &query, const QVariantMap &filters, int page, const QString &seed = {});
+OperationResult parsePage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage,
+                          const QString &purity = "100", QString *seed = nullptr);
 OperationResult saveOriginal(const QString &root, const QString &id, const QByteArray &bytes,
                              QImage *image);
-OperationResult saveToLibrary(const QString &root, const QString &path, const QImage &image,
-                              const QString &collection);
 }
+
+class WallhavenProvider final : public OnlineProvider {
+public:
+    explicit WallhavenProvider(QWidget *parent = nullptr);
+    QString name() const override { return QStringLiteral("Wallhaven"); }
+    QString settingsKey() const override { return QStringLiteral("wallhaven"); }
+    QVariantMap filters() const override;
+    void restoreFilters(const QVariantMap &values) override;
+    void beginSearch(const QString &query) override;
+    QUrl pageUrl(int page) const override;
+    OperationResult readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) override;
+    OperationResult saveOriginal(const QString &root, const QString &id,
+                                 const QByteArray &bytes, QImage *image) const override {
+        return Wallhaven::saveOriginal(root, id, bytes, image);
+    }
+
+private:
+    QList<QCheckBox *> categories;
+    QMap<QString, QComboBox *> choices;
+    QString searchText;
+    QVariantMap applied;
+    QString randomSeed;
+    void updateControls();
+};
+
 #endif

@@ -1,5 +1,7 @@
 #include "onlinedialog.h"
 #include "collections.h"
+#include "appsettings.h"
+#include "wallhaven.h"
 
 #include <QComboBox>
 #include <QDesktopServices>
@@ -7,7 +9,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
+#include <QStackedWidget>
+#include <QTimer>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
@@ -16,27 +21,40 @@
 OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     : QDialog(parent), root(OutputService::defaultManagedRoot()),
       network(manager ? manager : new QNetworkAccessManager(this)) {
-    setWindowTitle(tr("Browse online wallpapers — Wallhaven"));
-    resize(920, 660);
+    setWindowTitle(tr("Browse online wallpapers"));
+    resize(940, 720);
     auto *layout = new QVBoxLayout(this);
     auto *controls = new QHBoxLayout;
+    service = new QComboBox(this);
+    service->setObjectName("onlineService");
+    service->setAccessibleName(tr("Service"));
+    controls->addWidget(new QLabel(tr("Service"), this));
+    controls->addWidget(service);
+    providers = new QStackedWidget(this);
+    addProvider(new WallhavenProvider);
     query = new QLineEdit(this);
-    query->setObjectName("wallhavenQuery");
-    query->setPlaceholderText(tr("Search Wallhaven or leave blank for the latest wallpapers"));
+    query->setObjectName("onlineQuery");
+    query->setPlaceholderText(tr("Search wallpapers"));
+    query->setClearButtonEnabled(true);
     query->setMaxLength(200);
-    ratio = new QComboBox(this);
-    ratio->setObjectName("wallhavenRatio");
-    ratio->addItem(tr("Any ratio"));
-    ratio->addItem(tr("Ultrawide (21:9)"), "21x9");
-    ratio->addItem(tr("Dual (32:9)"), "32x9");
-    ratio->addItem(tr("Triple (48:9)"), "48x9");
-    ratio->addItem(tr("Wide (16:9)"), "16x9");
     search = new QPushButton(tr("Search"), this);
-    search->setObjectName("wallhavenSearch");
+    search->setObjectName("onlineSearch");
     search->setDefault(true);
     controls->addWidget(query, 1);
-    controls->addWidget(ratio);
     controls->addWidget(search);
+    presets = new QPushButton(tr("Presets"), this);
+    presets->setObjectName("filterPresets");
+    auto *menu = new QMenu(presets);
+    presets->setMenu(menu);
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] { populatePresets(menu); });
+    controls->addWidget(presets);
+    reset = new QPushButton(tr("Reset filters"), this);
+    reset->setObjectName("resetFilters");
+    connect(reset, &QPushButton::clicked, this, [this] {
+        provider->restoreFilters({});
+        applyFilters();
+    });
+    controls->addWidget(reset);
     auto *reddit = new QPushButton(tr("r/MultiWall ↗"), this);
     reddit->setToolTip(tr("Open Reddit in your browser. Download an image there and open it locally."));
     connect(reddit, &QPushButton::clicked, this, [] {
@@ -44,18 +62,17 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     });
     controls->addWidget(reddit);
     layout->addLayout(controls);
+    layout->addWidget(providers);
     gallery = new QListWidget(this);
-    gallery->setObjectName("wallhavenGallery");
+    gallery->setObjectName("onlineGallery");
     gallery->setViewMode(QListView::IconMode);
     gallery->setMovement(QListView::Static);
     gallery->setResizeMode(QListView::Adjust);
-    gallery->setIconSize({200, 116});
-    gallery->setGridSize({215, 134 + gallery->fontMetrics().height()});
     gallery->setUniformItemSizes(true);
     layout->addWidget(gallery, 1);
     auto *navigation = new QHBoxLayout;
     status = new QLabel(this);
-    status->setObjectName("wallhavenStatus");
+    status->setObjectName("onlineStatus");
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     navigation->addWidget(status, 1);
@@ -66,16 +83,15 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     navigation->addWidget(pageLabel);
     navigation->addWidget(next);
     layout->addLayout(navigation);
-    auto *help = new QLabel(tr("Results use Wallhaven’s safe-for-work filter. Save to Library uses Fill panorama. "
-        "Both download actions keep the original in your library’s originals folder."), this);
+    auto *help = new QLabel(tr("Save to Library uses Fill panorama. Both actions keep the original image in the library’s originals folder."), this);
     help->setWordWrap(true);
     layout->addWidget(help);
     auto *actions = new QHBoxLayout;
     source = new QPushButton(tr("View source ↗"), this);
     edit = new QPushButton(tr("Open in Editor"), this);
-    edit->setObjectName("wallhavenEdit");
+    edit->setObjectName("onlineEdit");
     collection = new QComboBox(this);
-    collection->setObjectName("wallhavenCollection");
+    collection->setObjectName("onlineCollection");
     collection->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     collection->setMinimumContentsLength(14);
     collection->addItem(tr("No collection"));
@@ -91,7 +107,7 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     newCollection = new QPushButton(tr("New…"), this);
     newCollection->setToolTip(tr("Create a collection"));
     save = new QPushButton(tr("Save to Library"), this);
-    save->setObjectName("wallhavenSave");
+    save->setObjectName("onlineSave");
     auto *close = new QPushButton(tr("Close"), this);
     actions->addWidget(source);
     actions->addWidget(edit);
@@ -115,19 +131,94 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
         collection->addItem(name, name);
         collection->setCurrentIndex(collection->count() - 1);
     });
+    refresh = new QTimer(this);
+    refresh->setSingleShot(true);
+    refresh->setInterval(350);
+    connect(refresh, &QTimer::timeout, this, &OnlineDialog::startSearch);
+    connect(service, &QComboBox::currentIndexChanged, this, &OnlineDialog::selectProvider);
     connect(search, &QPushButton::clicked, this, [this] {
         searchText = query->text().trimmed();
-        searchRatio = ratio->currentData().toString();
-        browse(1);
+        startSearch();
     });
     connect(previous, &QPushButton::clicked, this, [this] { browse(page - 1); });
     connect(next, &QPushButton::clicked, this, [this] { browse(page + 1); });
     connect(gallery, &QListWidget::currentRowChanged, this, [this] { updateActions(); });
     connect(source, &QPushButton::clicked, this, [this] {
-        QDesktopServices::openUrl(QUrl("https://wallhaven.cc/w/" + items.at(gallery->currentRow()).id));
+        QDesktopServices::openUrl(items.at(gallery->currentRow()).source);
     });
     connect(save, &QPushButton::clicked, this, [this] { download(false); });
     connect(edit, &QPushButton::clicked, this, [this] { download(true); });
+    selectProvider(service->currentIndex());
+    query->setFocus();
+}
+
+void OnlineDialog::addProvider(OnlineProvider *entry) {
+    service->addItem(entry->name(), entry->settingsKey());
+    providers->addWidget(entry);
+    connect(entry, &OnlineProvider::filtersChanged, this, [this, entry] {
+        if (entry == provider) applyFilters();
+    });
+}
+
+void OnlineDialog::selectProvider(int index) {
+    providers->setCurrentIndex(index);
+    provider = static_cast<OnlineProvider *>(providers->currentWidget());
+    const auto preferences = AppSettings::loadOnline(provider->settingsKey());
+    provider->restoreFilters(preferences.filters);
+    savedFilters = preferences.presets;
+    query->clear();
+    searchText.clear();
+    startSearch();
+}
+
+void OnlineDialog::applyFilters() {
+    AppSettings::saveOnline(provider->settingsKey(), {provider->filters(), savedFilters});
+    // Hide stale results immediately, especially when switching back to SFW.
+    clearResults(1);
+    status->setText(tr("Updating results…"));
+    updateActions();
+    refresh->start();
+}
+
+void OnlineDialog::populatePresets(QMenu *menu) {
+    menu->clear();
+    menu->addAction(tr("Save filters as…"), this, &OnlineDialog::savePreset);
+    if (savedFilters.isEmpty()) return;
+    menu->addSeparator();
+    const auto current = provider->filters();
+    for (auto it = savedFilters.cbegin(); it != savedFilters.cend(); ++it) {
+        auto *action = menu->addAction(QString(it.key()).replace("&", "&&"), this, [this, values = it.value().toMap()] {
+            provider->restoreFilters(values);
+            applyFilters();
+        });
+        action->setCheckable(true);
+        action->setChecked(current == it.value().toMap());
+    }
+    menu->addSeparator();
+    auto *remove = menu->addMenu(tr("Delete preset"));
+    for (const auto &name : savedFilters.keys()) {
+        remove->addAction(QString(name).replace("&", "&&"), this, [this, name] {
+            if (QMessageBox::question(this, tr("Delete preset"), tr("Delete “%1”?").arg(name),
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+            savedFilters.remove(name);
+            AppSettings::saveOnline(provider->settingsKey(), {provider->filters(), savedFilters});
+        });
+    }
+}
+
+void OnlineDialog::savePreset() {
+    const auto name = QInputDialog::getText(this, tr("Save filters"), tr("Preset name:")).trimmed();
+    if (name.isEmpty()) return;
+    if (savedFilters.contains(name) && QMessageBox::question(this, tr("Replace preset"),
+            tr("Replace “%1” with the current filters?").arg(name),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    savedFilters.insert(name, provider->filters());
+    AppSettings::saveOnline(provider->settingsKey(), {provider->filters(), savedFilters});
+}
+
+void OnlineDialog::startSearch() {
+    refresh->stop();
+    provider->beginSearch(searchText);
     browse(1);
 }
 
@@ -164,7 +255,7 @@ void OnlineDialog::request(const QUrl &url, int limit, std::function<void(QByteA
         const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->property("oversized").toBool() || reply->bytesAvailable() > limit)
             done({}, tr("The download exceeds the size limit (%1 MiB).").arg(limit / 1024 / 1024));
-        else if (code == 429) done({}, tr("Wallhaven’s request limit was reached. Try again in a minute."));
+        else if (code == 429) done({}, tr("%1’s request limit was reached. Try again later.").arg(provider->name()));
         else if (reply->error() != QNetworkReply::NoError) done({}, reply->errorString());
         else if (code != 200) done({}, tr("Unexpected HTTP response (%1).").arg(code));
         else done(reply->readAll(), {});
@@ -178,7 +269,10 @@ void OnlineDialog::updateActions() {
     edit->setEnabled(selected);
     gallery->setEnabled(!downloading);
     query->setEnabled(!downloading);
-    ratio->setEnabled(!downloading);
+    service->setEnabled(!downloading);
+    providers->setEnabled(!downloading);
+    presets->setEnabled(!downloading);
+    reset->setEnabled(!downloading);
     search->setEnabled(!downloading);
     collection->setEnabled(!downloading);
     newCollection->setEnabled(!downloading);
@@ -186,37 +280,46 @@ void OnlineDialog::updateActions() {
     next->setEnabled(!downloading && page < lastPage);
 }
 
-void OnlineDialog::browse(int number) {
+void OnlineDialog::clearResults(int number) {
     cancelRequests();
     gallery->clear();
     items.clear();
-    page = number;
-    lastPage = number;
+    page = lastPage = number;
     pageLabel->clear();
-    status->setText(tr("Searching Wallhaven…"));
+}
+
+void OnlineDialog::browse(int number) {
+    clearResults(number);
+    status->setText(tr("Searching %1…").arg(provider->name()));
     updateActions();
-    request(Wallhaven::searchUrl(searchText, searchRatio, page), 1024 * 1024,
+    request(provider->pageUrl(page), 1024 * 1024,
         [this](const QByteArray &bytes, const QString &error) {
             if (!error.isEmpty()) {
                 status->setText(error);
                 return;
             }
-            const auto result = Wallhaven::parsePage(bytes, &items, &lastPage);
+            const auto result = provider->readPage(bytes, &items, &lastPage);
             if (!result.success) {
                 status->setText(result.message);
                 return;
             }
             pageLabel->setText(tr("%1 of %2").arg(page).arg(qMax(page, lastPage)));
-            status->setText(items.isEmpty() ? tr("No results. Try a different search or ratio.")
+            status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
                                             : tr("Select a wallpaper to download or view its source."));
+            // A page of ultrawide results needs much less vertical space than a mixed page.
+            int height = 40;
+            for (const auto &item : std::as_const(items))
+                height = qMax(height, item.size.scaled(200, 116, Qt::KeepAspectRatio).height());
+            gallery->setIconSize({200, height});
+            gallery->setGridSize({215, height + 18 + gallery->fontMetrics().height()});
             for (const auto &item : std::as_const(items)) {
                 const auto caption = tr("%1 × %2").arg(item.size.width()).arg(item.size.height());
                 auto *tile = new QListWidgetItem(caption, gallery);
                 // Reserve room for the image while its asynchronous request is in flight.
                 tile->setSizeHint(gallery->gridSize() - QSize(6, 6));
-                tile->setToolTip(tr("Wallhaven %1 — %2").arg(item.id, caption));
+                tile->setToolTip(tr("%1 %2 — %3").arg(provider->name(), item.id, caption));
                 request(item.thumbnail, 2 * 1024 * 1024, [tile](const QByteArray &data, const QString &error) {
-                    const auto image = Wallhaven::decode(data, true);
+                    const auto image = OnlineProvider::decode(data, true);
                     if (image.isNull()) {
                         tile->setText(tr("Preview unavailable"));
                         tile->setToolTip(tile->toolTip() + '\n' + error);
@@ -231,7 +334,7 @@ void OnlineDialog::download(bool openEditor) {
     const auto item = items.at(gallery->currentRow());
     downloading = true;
     updateActions();
-    status->setText(tr("Downloading Wallhaven %1…").arg(item.id));
+    status->setText(tr("Downloading %1 %2…").arg(provider->name(), item.id));
     request(item.original, 64 * 1024 * 1024, [this, item, openEditor](const QByteArray &bytes, const QString &error) {
         downloading = false;
         updateActions();
@@ -240,7 +343,7 @@ void OnlineDialog::download(bool openEditor) {
             return;
         }
         QImage image;
-        const auto original = Wallhaven::saveOriginal(root, item.id, bytes, &image);
+        const auto original = provider->saveOriginal(root, item.id, bytes, &image);
         if (!original.success) {
             status->setText(original.message);
             return;
@@ -252,9 +355,9 @@ void OnlineDialog::download(bool openEditor) {
             return;
         }
         const auto name = collection->currentData().toString();
-        const auto saved = Wallhaven::saveToLibrary(root, original.paths.first(), image, name);
+        const auto saved = OnlineProvider::saveToLibrary(root, original.paths.first(), image, name);
         if (!saved.success) status->setText(saved.message);
-        else status->setText(name.isEmpty() ? tr("Saved Wallhaven %1 to the Library.").arg(item.id)
-            : tr("Saved Wallhaven %1 to “%2”.").arg(item.id, name));
+        else status->setText(name.isEmpty() ? tr("Saved %1 %2 to the Library.").arg(provider->name(), item.id)
+            : tr("Saved %1 %2 to “%3”.").arg(provider->name(), item.id, name));
     });
 }

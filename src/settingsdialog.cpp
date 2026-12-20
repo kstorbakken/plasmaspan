@@ -91,7 +91,7 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     closeAfterApply->setObjectName(QStringLiteral("closeAfterApply"));
     closeAfterApply->setChecked(preferences.closeAfterApply);
     layout->addWidget(closeAfterApply);
-    onlineWallpapers = new QCheckBox(tr("Enable Open → Browse online wallpapers… (Wallhaven)"), this);
+    onlineWallpapers = new QCheckBox(tr("Enable online wallpaper browsing"), this);
     onlineWallpapers->setObjectName("onlineWallpapers");
     onlineWallpapers->setChecked(preferences.onlineWallpapers);
     layout->addWidget(onlineWallpapers);

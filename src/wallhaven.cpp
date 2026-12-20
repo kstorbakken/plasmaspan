@@ -1,9 +1,5 @@
 #include "wallhaven.h"
-#include "appsettings.h"
-#include "collections.h"
-#include <QBuffer>
 #include <QDir>
-#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -22,19 +18,33 @@ bool trustedUrl(const QUrl &url, const QString &host) {
 }
 }
 
-QUrl Wallhaven::searchUrl(const QString &query, const QString &ratio, int page) {
+QUrl Wallhaven::searchUrl(const QString &query, const QVariantMap &filters, int page, const QString &seed) {
     QUrl url("https://wallhaven.cc/api/v1/search");
     QUrlQuery params;
     if (!query.isEmpty()) params.addQueryItem("q", QString::fromLatin1(QUrl::toPercentEncoding(query)));
-    if (!ratio.isEmpty()) params.addQueryItem("ratios", ratio);
-    params.addQueryItem("purity", "100");
-    params.addQueryItem("sorting", query.isEmpty() ? "date_added" : "relevance");
+    params.addQueryItem("categories", filters.value("categories", "111").toString());
+    params.addQueryItem("purity", filters.value("purity", "100").toString());
+    for (const auto *key : {"ratios", "colors"}) {
+        const auto value = filters.value(key).toString();
+        if (!value.isEmpty()) params.addQueryItem(key, value);
+    }
+    const auto resolution = filters.value("resolution").toString();
+    if (!resolution.isEmpty())
+        params.addQueryItem(filters.value("match") == "exact" ? "resolutions" : "atleast", resolution);
+    auto sort = filters.value("sorting").toString();
+    if (sort.isEmpty()) sort = query.isEmpty() ? "date_added" : "relevance";
+    params.addQueryItem("sorting", sort);
+    if (sort == "toplist") params.addQueryItem("topRange", filters.value("topRange", "1M").toString());
+    if (sort == "random") {
+        if (!seed.isEmpty()) params.addQueryItem("seed", seed);
+    } else params.addQueryItem("order", filters.value("order", "desc").toString());
     params.addQueryItem("page", QString::number(page));
     url.setQuery(params);
     return url;
 }
 
-OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) {
+OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage,
+                                     const QString &purity, QString *seed) {
     items->clear();
     const auto response = QJsonDocument::fromJson(bytes).object();
     const auto data = response.value("data");
@@ -42,38 +52,33 @@ OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpa
     *lastPage = meta.value("last_page").toInt(-1);
     if (!data.isArray() || *lastPage < 0 || data.toArray().size() > 24)
         return OperationResult::failure(OperationError::Arguments, QObject::tr("Unexpected Wallhaven search response."));
+    if (seed) {
+        static const QRegularExpression validSeed(QStringLiteral("\\A[a-zA-Z0-9]{6}\\z"));
+        const auto token = meta.value("seed").toString();
+        if (validSeed.match(token).hasMatch()) *seed = token;
+    }
     for (const auto &entry : data.toArray()) {
         const auto result = entry.toObject();
         const auto thumbs = result.value("thumbs").toObject();
         OnlineWallpaper item{result.value("id").toString(),
             QSize(result.value("dimension_x").toInt(), result.value("dimension_y").toInt()),
             QUrl(thumbs.value("original").toString(thumbs.value("large").toString())),
-            QUrl(result.value("path").toString())};
-        if (result.value("purity").toString() != "sfw" || !validId(item.id) || item.size.isEmpty()
+            QUrl(result.value("path").toString()), {}};
+        const auto rating = result.value("purity").toString();
+        const bool allowed = (rating == "sfw" && (purity == "100" || purity == "110"))
+                          || (rating == "sketchy" && (purity == "010" || purity == "110"));
+        if (!allowed || !validId(item.id) || item.size.isEmpty()
             || !trustedUrl(item.thumbnail, "th.wallhaven.cc") || !trustedUrl(item.original, "w.wallhaven.cc"))
             continue;
+        item.source = QUrl("https://wallhaven.cc/w/" + item.id);
         items->append(item);
     }
     return OperationResult::ok();
 }
 
-QImage Wallhaven::decode(const QByteArray &bytes, bool thumbnail) {
-    QBuffer buffer;
-    buffer.setData(bytes);
-    buffer.open(QIODevice::ReadOnly);
-    const bool png = bytes.startsWith("\x89PNG\r\n\x1a\n");
-    if (bytes.size() > (thumbnail ? 2 : 64) * 1024 * 1024
-        || (!png && !bytes.startsWith("\xff\xd8"))) return {};
-    QImageReader reader(&buffer, png ? "png" : "jpeg");
-    reader.setAutoDetectImageFormat(false);
-    const auto size = reader.size();
-    if (size.isEmpty() || qint64(size.width()) * size.height() > (thumbnail ? 2000000 : 64000000)) return {};
-    return reader.read();
-}
-
 OperationResult Wallhaven::saveOriginal(const QString &root, const QString &id, const QByteArray &bytes,
                                         QImage *image) {
-    *image = validId(id) ? decode(bytes, false) : QImage();
+    *image = validId(id) ? OnlineProvider::decode(bytes, false) : QImage();
     if (image->isNull())
         return OperationResult::failure(OperationError::ImageLayout,
             QObject::tr("Invalid or oversized image. Choose a JPEG or PNG up to 64 megapixels."));
@@ -93,21 +98,4 @@ OperationResult Wallhaven::saveOriginal(const QString &root, const QString &id, 
             QObject::tr("Cannot save the original to %1: %2").arg(path, file.errorString()));
     file.setAutoRemove(false);
     return OperationResult::ok({path});
-}
-
-OperationResult Wallhaven::saveToLibrary(const QString &root, const QString &path, const QImage &image,
-                                         const QString &collection) {
-    QImage rendered;
-    QList<ScreenCrop> screens;
-    const auto prepared = BatchSplitter::prepare(image, MonitorLayout::connectedMonitors(),
-        AppSettings::loadMonitors(), BatchLayout::Panorama, &rendered, &screens);
-    if (!prepared.success) return prepared;
-    const auto preferences = AppSettings::load();
-    const auto saved = OutputService::saveManaged(rendered, image.size(), screens, QFileInfo(path).fileName(),
-        path, root, preferences.outputFormat, preferences.jpegQuality, rendered.size());
-    if (!saved.success || collection.isEmpty()) return saved;
-    const auto added = Collections(root).addSets(collection, {QFileInfo(saved.manifestPath).dir().dirName()});
-    if (!added.success) return OperationResult::failure(added.error,
-        QObject::tr("Saved to the Library, but could not add to the collection. %1").arg(added.message));
-    return saved;
 }

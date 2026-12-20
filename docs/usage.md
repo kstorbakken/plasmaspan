@@ -161,11 +161,28 @@ a set or replacing its crops keeps its memberships. To rotate a theme, use
 
 ## Browse online wallpapers
 
-Online browsing is off by default. Enable it under **Settings → General** and
-choose **Open → Browse online wallpapers…**. Opening the browser requests the
-latest safe-for-work results and thumbnails from [Wallhaven](https://wallhaven.cc/).
-Enter keywords, optionally choose a ratio such as dual or triple monitor, and
-click **Search**. Searches go to Wallhaven. No account or API key is needed.
+Turn on **Enable online wallpaper browsing** under **Settings → General**,
+then choose **Open → Browse online wallpapers…**. This feature is off by
+default. The **Service** menu currently offers [Wallhaven](https://wallhaven.cc/).
+Opening the browser requests results and previews from the selected service.
+Wallhaven works without an account or API key.
+
+- Enter keywords and press **Search** or Enter. Leave the field blank to browse
+  without keywords. **Automatic** shows the latest uploads for a blank search
+  and sorts keyword searches by relevance.
+- Choose any combination of **General**, **Anime**, and **People**. The default
+  is **SFW only**. Wallhaven's **Sketchy** rating may include suggestive images.
+  The browser only shows it when you select **SFW + Sketchy** or **Sketchy only**.
+- Filter by aspect ratio, minimum or exact resolution, and color. For example,
+  try **Dual (32:9)** and **At least** **3840 × 1080** for two Full HD displays.
+  Choose **Toplist** to select a time period.
+- Filter changes refresh the current search and are remembered per service,
+  including the content rating. Keywords are cleared when you reopen the browser.
+- Choose **Presets → Save filters as…** to name a combination. Pick the name
+  to reuse it with the current keywords. Saving under an existing name asks
+  before replacing it. **Presets → Delete preset** removes a saved combination.
+  **Reset filters** returns to the defaults, including **SFW only**, and keeps
+  your presets and current search terms.
 
 Select a thumbnail to see the available actions.
 

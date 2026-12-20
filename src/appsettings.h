@@ -5,6 +5,7 @@
 #include "batchsplitter.h"
 #include "monitorlayout.h"
 
+#include <QVariantMap>
 #include <optional>
 
 struct UserPreferences {
@@ -23,11 +24,18 @@ struct UserPreferences {
     int jpegQuality{90};
 };
 
+struct OnlinePreferences {
+    QVariantMap filters;
+    QVariantMap presets;
+};
+
 class AppSettings {
 public:
     static UserPreferences load();
     static void save(const UserPreferences &preferences);
     static void reset();
+    static OnlinePreferences loadOnline(const QString &service);
+    static void saveOnline(const QString &service, const OnlinePreferences &preferences);
     static MonitorPreferences loadMonitors();
     static void saveMonitors(const MonitorPreferences &preferences);
     static std::optional<MonitorPreferences> loadMonitorRestorePoint();

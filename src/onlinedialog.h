@@ -1,7 +1,7 @@
 #ifndef WALLPAPER_SPLITTER_ONLINEDIALOG_H
 #define WALLPAPER_SPLITTER_ONLINEDIALOG_H
 
-#include "wallhaven.h"
+#include "onlineprovider.h"
 #include <QDialog>
 #include <QSet>
 #include <functional>
@@ -13,6 +13,9 @@ class QListWidget;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QPushButton;
+class QStackedWidget;
+class QTimer;
+class QMenu;
 
 class OnlineDialog : public QDialog {
 public:
@@ -27,7 +30,13 @@ private:
     QNetworkAccessManager *network;
     QSet<QNetworkReply *> pending;
     QLineEdit *query;
-    QComboBox *ratio;
+    QComboBox *service;
+    QStackedWidget *providers;
+    OnlineProvider *provider{};
+    QPushButton *presets;
+    QPushButton *reset;
+    QTimer *refresh;
+    QVariantMap savedFilters;
     QComboBox *collection;
     QListWidget *gallery;
     QLabel *status;
@@ -43,10 +52,16 @@ private:
     int page{1};
     int lastPage{1};
     QString searchText;
-    QString searchRatio;
     bool downloading{false};
+    void addProvider(OnlineProvider *entry);
+    void selectProvider(int index);
+    void applyFilters();
+    void populatePresets(QMenu *menu);
+    void savePreset();
+    void startSearch();
     void request(const QUrl &url, int limit, std::function<void(QByteArray, QString)> done);
     void cancelRequests();
+    void clearResults(int number);
     void browse(int number);
     void download(bool openEditor);
     void updateActions();

@@ -104,6 +104,20 @@ void AppSettings::reset() {
     settings.remove(QStringLiteral("output"));
     settings.remove(QStringLiteral("behavior"));
     settings.remove(QStringLiteral("batch"));
+    settings.remove(QStringLiteral("online"));
+}
+
+OnlinePreferences AppSettings::loadOnline(const QString &service) {
+    QSettings settings = userSettings();
+    settings.beginGroup("online/" + service);
+    return {settings.value("filters").toMap(), settings.value("presets").toMap()};
+}
+
+void AppSettings::saveOnline(const QString &service, const OnlinePreferences &preferences) {
+    QSettings settings = userSettings();
+    settings.beginGroup("online/" + service);
+    settings.setValue("filters", preferences.filters);
+    settings.setValue("presets", preferences.presets);
 }
 
 namespace {

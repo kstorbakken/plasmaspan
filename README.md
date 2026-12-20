@@ -18,8 +18,8 @@ crops, and applies them together. You can also export the crops for your own use
 - Preview on the desktop with automatic restoration of your previous wallpaper.
 - Organize saved sets into [collections](docs/usage.md#collections) and rotate
   them on the desktop and lock screen while the app is closed.
-- Optionally [browse Wallhaven](docs/usage.md#browse-online-wallpapers) and save
-  panoramas directly to your library or a collection.
+- [Browse online wallpapers](docs/usage.md#browse-online-wallpapers) with saved
+  filter presets and add panoramas directly to your library or a collection.
 - Split a folder of images, or export and apply from the command line.
 
 Supports still images, including JPEG, PNG, and WebP.
