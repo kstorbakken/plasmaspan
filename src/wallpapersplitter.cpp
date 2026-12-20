@@ -8,6 +8,7 @@
 #include <QProgressDialog>
 #include <QTimer>
 #include "batchsplitter.h"
+#include "clipboardimage.h"
 #include "wallpaperpreview.h"
 #include <QFileDialog>
 #include <QGraphicsScene>
@@ -43,7 +44,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
 
     auto *scene = new QGraphicsScene(this);
     ui->graphicsView->setScene(scene);
-    auto *text = scene->addText(tr("Drop an image here"));
+    auto *text = scene->addText(tr("Drop an image here or press Ctrl+V to paste"));
     text->setFlag(QGraphicsItem::ItemIgnoresTransformations, true);
     const QRectF rect = text->boundingRect();
     text->setTransformOriginPoint(rect.center());
@@ -56,6 +57,19 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
                                                style()->standardIcon(QStyle::SP_FileDialogDetailedView)));
     auto *openMenu = new QMenu(openButton);
     openMenu->addAction(tr("Open image…"), this, &WallpaperSplitter::selectImage);
+    auto *paste = openMenu->addAction(tr("Paste image"), this, [this] {
+        QImage image;
+        const auto result = ClipboardImage::read(&image);
+        if (!result.success) {
+            QMessageBox::warning(this, tr("Could not paste image"), result.message);
+            return;
+        }
+        addImage(image);
+        pendingClipboard = image;
+    });
+    paste->setObjectName("pasteImage");
+    paste->setShortcuts(QKeySequence::Paste);
+    addAction(paste);
     auto *folderAction = openMenu->addAction(tr("Split folder…"), this, &WallpaperSplitter::splitFolder);
     folderAction->setObjectName(QStringLiteral("splitFolderAction"));
     browseOnline = openMenu->addAction(tr("Browse online wallpapers…"), this, [this] {
@@ -65,6 +79,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
         imageFile = QFileInfo(dialog.downloadedPath());
         originalImageSize = dialog.downloadedImage().size();
         displayImage(dialog.downloadedImage());
+        if (dialog.downloadedPath().isEmpty()) pendingClipboard = dialog.downloadedImage();
     });
     browseOnline->setObjectName("browseOnline");
     browseOnline->setVisible(preferences.onlineWallpapers);
@@ -154,6 +169,7 @@ void WallpaperSplitter::selectImage() {
 }
 
 void WallpaperSplitter::displayImage(const QImage &image) {
+    pendingClipboard = {};
     saveUpdateButton->hide();
     replacementSet.reset();
     ui->graphicsView->scene()->clear();
@@ -269,8 +285,23 @@ void WallpaperSplitter::exportWallpapers() {
     AppSettings::save(preferences);
 }
 
+OperationResult WallpaperSplitter::saveClipboardOriginal() {
+    if (pendingClipboard.isNull()) return OperationResult::ok();
+    const auto saved = ClipboardImage::save(OutputService::defaultManagedRoot(), pendingClipboard);
+    if (saved.success) {
+        imageFile = QFileInfo(saved.paths.first());
+        pendingClipboard = {};
+    }
+    return saved;
+}
+
 void WallpaperSplitter::applyDesktopWallpaper() {
     if (!imageItem) return;
+    const auto original = saveClipboardOriginal();
+    if (!original.success) {
+        showOperationError(original);
+        return;
+    }
     DBusPlasmaApplicator applicator;
     const OperationResult result = OutputService::applyManaged(
             imageItem->image(), originalImageSize, currentScreenCrops(), sourceName(),
@@ -305,7 +336,9 @@ void WallpaperSplitter::applyLockScreenWallpaper() {
         tr("This set will span your displays the next time you lock your screen."));
 }
 
-OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) const {
+OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) {
+    const auto original = saveClipboardOriginal();
+    if (!original.success) return original;
     const QImage image = imageItem ? imageItem->image() : QImage();
     return OutputService::saveManaged(image, originalImageSize, currentScreenCrops(),
         sourceName(), imageFile.isFile() ? imageFile.absoluteFilePath() : QString(), root,

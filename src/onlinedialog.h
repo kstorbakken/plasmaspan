@@ -9,7 +9,7 @@
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
+class OnlineGallery;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QPushButton;
@@ -27,6 +27,9 @@ private:
     QString root;
     QString path;
     QImage downloaded;
+    QImage pasted;
+    QString pastedPath;
+    QPushButton *paste;
     QNetworkAccessManager *network;
     QSet<QNetworkReply *> pending;
     QLineEdit *query;
@@ -38,7 +41,7 @@ private:
     QTimer *refresh;
     QVariantMap savedFilters;
     QComboBox *collection;
-    QListWidget *gallery;
+    OnlineGallery *gallery;
     QLabel *status;
     QLabel *pageLabel;
     QPushButton *previous;
@@ -63,7 +66,10 @@ private:
     void cancelRequests();
     void clearResults(int number);
     void browse(int number);
-    void download(bool openEditor);
+    void importSelected(bool openEditor);
+    void finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name);
+    void pasteImage();
+    bool eventFilter(QObject *object, QEvent *event) override;
     void updateActions();
 };
 

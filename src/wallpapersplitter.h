@@ -40,6 +40,7 @@ private:
     ResizableImageItem *imageItem{};
     QFileInfo imageFile;
     QSize originalImageSize;
+    QImage pendingClipboard;
     UserPreferences preferences;
     QPushButton *previewButton{};
     QAction *browseOnline{};
@@ -54,7 +55,8 @@ private:
     void displayImage(const QImage &image);
     QList<ScreenCrop> currentScreenCrops() const;
     QString sourceName() const;
-    OperationResult saveCurrentSet(const QString &root = {}) const;
+    OperationResult saveClipboardOriginal();
+    OperationResult saveCurrentSet(const QString &root = {});
     void refreshMonitors();
     void showOperationError(const OperationResult &result);
 

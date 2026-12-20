@@ -5,7 +5,8 @@
 
 ## Open, adjust, and apply
 
-1. Click **Open** to select an image, or drop one into the window.
+1. Click **Open** to select an image, drop one into the window, or choose
+   **Open → Paste image** (**Ctrl+V**) to use an image from the clipboard.
 2. Adjust the image and monitor overlay using the controls below.
 3. Open **Apply** to save your current crops as a library set.
    - **Apply to Desktop** uses the set on the current Plasma activity.
@@ -24,6 +25,17 @@
 
 Diagonal resizing of the monitor overlay has a known issue; use horizontal or
 vertical dragging instead.
+
+### Copy from a browser
+
+Open the full-size wallpaper in your browser and choose **Copy Image**. In the
+editor, press **Ctrl+V**. This works with online browsing disabled. Copying a
+link or a page address won't download the file. Copying a thumbnail gives you
+only the thumbnail's pixels.
+
+Pasted images can be up to 64 megapixels. The app keeps the image in memory
+until you save a set or apply it. At that point it saves a PNG in the library’s
+`originals` folder so you can adjust the framing later.
 
 ## Fit the image
 
@@ -184,7 +196,8 @@ Wallhaven works without an account or API key.
   **Reset filters** returns to the defaults, including **SFW only**, and keeps
   your presets and current search terms.
 
-Select a thumbnail to see the available actions.
+The gallery adjusts the preview size and column count when you resize the
+window. Select a thumbnail to see the available actions.
 
 - **View source** opens the wallpaper page in your browser. Check the creator’s
   terms before sharing or reusing an image.
@@ -199,8 +212,11 @@ megapixels) in the library’s `originals` folder for re-cropping. Deleting a se
 keeps that original. Disabling online browsing leaves saved images and sets
 available offline. Slideshows use local crops and never fetch new images.
 
-**r/MultiWall** opens Reddit in your web browser. Download a wallpaper there
-and use **Open image…** or drag it into the editor.
+**r/MultiWall** opens Reddit in your web browser. After you
+[copy a full-size image](#copy-from-a-browser), click **Paste image** or press
+**Ctrl+V** in the gallery. The selected **Clipboard** preview is local. You
+can open it in the editor or save it directly to a collection. Pasting again
+replaces this preview. Changing pages, filters, or searches clears it.
 
 ## Files and preferences
 

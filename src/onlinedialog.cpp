@@ -1,9 +1,15 @@
 #include "onlinedialog.h"
 #include "collections.h"
+#include "onlinegallery.h"
+#include "clipboardimage.h"
 #include "appsettings.h"
 #include "wallhaven.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
+#include <QKeyEvent>
+#include <QMimeData>
 #include <QDesktopServices>
 #include <QInputDialog>
 #include <QLabel>
@@ -36,6 +42,7 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     query->setObjectName("onlineQuery");
     query->setPlaceholderText(tr("Search wallpapers"));
     query->setClearButtonEnabled(true);
+    query->installEventFilter(this);
     query->setMaxLength(200);
     search = new QPushButton(tr("Search"), this);
     search->setObjectName("onlineSearch");
@@ -56,19 +63,14 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     });
     controls->addWidget(reset);
     auto *reddit = new QPushButton(tr("r/MultiWall ↗"), this);
-    reddit->setToolTip(tr("Open Reddit in your browser. Download an image there and open it locally."));
+    reddit->setToolTip(tr("Open Reddit in your browser. Use Copy Image there, then Paste image here."));
     connect(reddit, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl("https://www.reddit.com/r/multiwall/"));
     });
     controls->addWidget(reddit);
     layout->addLayout(controls);
     layout->addWidget(providers);
-    gallery = new QListWidget(this);
-    gallery->setObjectName("onlineGallery");
-    gallery->setViewMode(QListView::IconMode);
-    gallery->setMovement(QListView::Static);
-    gallery->setResizeMode(QListView::Adjust);
-    gallery->setUniformItemSizes(true);
+    gallery = new OnlineGallery(this);
     layout->addWidget(gallery, 1);
     auto *navigation = new QHBoxLayout;
     status = new QLabel(this);
@@ -76,6 +78,12 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     navigation->addWidget(status, 1);
+    paste = new QPushButton(tr("Paste image"), this);
+    paste->setObjectName("onlinePaste");
+    paste->setShortcut(QKeySequence::Paste);
+    paste->setToolTip(tr("Copy an image in your browser, then paste it here (Ctrl+V)."));
+    connect(paste, &QPushButton::clicked, this, &OnlineDialog::pasteImage);
+    navigation->addWidget(paste);
     previous = new QPushButton(tr("Previous"), this);
     pageLabel = new QLabel(this);
     next = new QPushButton(tr("Next"), this);
@@ -83,7 +91,7 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     navigation->addWidget(pageLabel);
     navigation->addWidget(next);
     layout->addLayout(navigation);
-    auto *help = new QLabel(tr("Save to Library uses Fill panorama. Both actions keep the original image in the library’s originals folder."), this);
+    auto *help = new QLabel(tr("Save to Library uses Fill panorama and keeps the original image for later editing."), this);
     help->setWordWrap(true);
     layout->addWidget(help);
     auto *actions = new QHBoxLayout;
@@ -111,7 +119,8 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     auto *close = new QPushButton(tr("Close"), this);
     actions->addWidget(source);
     actions->addWidget(edit);
-    actions->addSpacing(16);
+    actions->addStretch();
+    collection->setMaximumWidth(360);
     actions->addWidget(collection, 1);
     actions->addWidget(newCollection);
     actions->addWidget(save);
@@ -144,10 +153,10 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     connect(next, &QPushButton::clicked, this, [this] { browse(page + 1); });
     connect(gallery, &QListWidget::currentRowChanged, this, [this] { updateActions(); });
     connect(source, &QPushButton::clicked, this, [this] {
-        QDesktopServices::openUrl(items.at(gallery->currentRow()).source);
+        QDesktopServices::openUrl(items.at(gallery->currentItem()->data(Qt::UserRole).toInt()).source);
     });
-    connect(save, &QPushButton::clicked, this, [this] { download(false); });
-    connect(edit, &QPushButton::clicked, this, [this] { download(true); });
+    connect(save, &QPushButton::clicked, this, [this] { importSelected(false); });
+    connect(edit, &QPushButton::clicked, this, [this] { importSelected(true); });
     selectProvider(service->currentIndex());
     query->setFocus();
 }
@@ -263,8 +272,9 @@ void OnlineDialog::request(const QUrl &url, int limit, std::function<void(QByteA
 }
 
 void OnlineDialog::updateActions() {
-    const bool selected = !downloading && gallery->currentRow() >= 0 && gallery->currentRow() < items.size();
-    source->setEnabled(selected);
+    const bool selected = !downloading && gallery->currentItem();
+    source->setEnabled(selected && gallery->currentItem()->data(Qt::UserRole).toInt() >= 0);
+    paste->setEnabled(!downloading);
     save->setEnabled(selected);
     edit->setEnabled(selected);
     gallery->setEnabled(!downloading);
@@ -284,6 +294,8 @@ void OnlineDialog::clearResults(int number) {
     cancelRequests();
     gallery->clear();
     items.clear();
+    pasted = {};
+    pastedPath.clear();
     page = lastPage = number;
     pageLabel->clear();
 }
@@ -304,34 +316,84 @@ void OnlineDialog::browse(int number) {
                 return;
             }
             pageLabel->setText(tr("%1 of %2").arg(page).arg(qMax(page, lastPage)));
-            status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
-                                            : tr("Select a wallpaper to download or view its source."));
-            // A page of ultrawide results needs much less vertical space than a mixed page.
-            int height = 40;
-            for (const auto &item : std::as_const(items))
-                height = qMax(height, item.size.scaled(200, 116, Qt::KeepAspectRatio).height());
-            gallery->setIconSize({200, height});
-            gallery->setGridSize({215, height + 18 + gallery->fontMetrics().height()});
-            for (const auto &item : std::as_const(items)) {
+            if (pasted.isNull())
+                status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
+                                                : tr("Select a wallpaper to download or view its source."));
+            for (int i = 0; i < items.size(); ++i) {
+                const auto &item = items.at(i);
                 const auto caption = tr("%1 × %2").arg(item.size.width()).arg(item.size.height());
                 auto *tile = new QListWidgetItem(caption, gallery);
-                // Reserve room for the image while its asynchronous request is in flight.
-                tile->setSizeHint(gallery->gridSize() - QSize(6, 6));
+                tile->setData(Qt::UserRole, i);
+                tile->setData(OnlineGallery::DimensionsRole, item.size);
                 tile->setToolTip(tr("%1 %2 — %3").arg(provider->name(), item.id, caption));
                 request(item.thumbnail, 2 * 1024 * 1024, [tile](const QByteArray &data, const QString &error) {
                     const auto image = OnlineProvider::decode(data, true);
                     if (image.isNull()) {
                         tile->setText(tr("Preview unavailable"));
                         tile->setToolTip(tile->toolTip() + '\n' + error);
-                    } else tile->setIcon(QIcon(QPixmap::fromImage(image)));
+                    } else tile->setData(Qt::DecorationRole, QPixmap::fromImage(image));
                 });
             }
+            gallery->fitPage();
             updateActions();
         });
 }
 
-void OnlineDialog::download(bool openEditor) {
-    const auto item = items.at(gallery->currentRow());
+bool OnlineDialog::eventFilter(QObject *object, QEvent *event) {
+    // Route browser images to the gallery even if the clipboard also offers
+    // text or HTML. Leave plain text paste to the search field.
+    if (object == query && event->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent *>(event)->matches(QKeySequence::Paste)) {
+        const auto *mime = QApplication::clipboard()->mimeData();
+        if (mime && mime->hasImage()) {
+            pasteImage();
+            return true;
+        }
+    }
+    return QDialog::eventFilter(object, event);
+}
+
+void OnlineDialog::pasteImage() {
+    QImage image;
+    const auto result = ClipboardImage::read(&image);
+    if (!result.success) {
+        status->setText(result.message);
+        return;
+    }
+    // An outstanding search may still append its results after this tile.
+    if (refresh->isActive()) startSearch();
+    const bool replace = !pasted.isNull();
+    pasted = image;
+    pastedPath.clear();
+    auto *tile = replace ? gallery->item(0) : new QListWidgetItem;
+    tile->setText(tr("Clipboard · %1 × %2").arg(image.width()).arg(image.height()));
+    tile->setData(Qt::UserRole, -1);
+    tile->setData(OnlineGallery::DimensionsRole, image.size());
+    tile->setData(Qt::DecorationRole, QPixmap::fromImage(image.scaled(800, 600, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    if (!replace) gallery->insertItem(0, tile);
+    gallery->fitPage();
+    gallery->setCurrentItem(tile);
+    gallery->scrollToTop();
+    gallery->setFocus();
+    status->setText(tr("Pasted image ready to edit or save."));
+    updateActions();
+}
+
+void OnlineDialog::importSelected(bool openEditor) {
+    const int index = gallery->currentItem()->data(Qt::UserRole).toInt();
+    if (index < 0) {
+        if (!openEditor && pastedPath.isEmpty()) {
+            const auto result = ClipboardImage::save(root, pasted);
+            if (!result.success) {
+                status->setText(result.message);
+                return;
+            }
+            pastedPath = result.paths.first();
+        }
+        finishImport(openEditor, pastedPath, pasted, tr("clipboard image"));
+        return;
+    }
+    const auto item = items.at(index);
     downloading = true;
     updateActions();
     status->setText(tr("Downloading %1 %2…").arg(provider->name(), item.id));
@@ -348,16 +410,20 @@ void OnlineDialog::download(bool openEditor) {
             status->setText(original.message);
             return;
         }
-        if (openEditor) {
-            downloaded = image;
-            path = original.paths.first();
-            accept();
-            return;
-        }
-        const auto name = collection->currentData().toString();
-        const auto saved = OnlineProvider::saveToLibrary(root, original.paths.first(), image, name);
-        if (!saved.success) status->setText(saved.message);
-        else status->setText(name.isEmpty() ? tr("Saved %1 %2 to the Library.").arg(provider->name(), item.id)
-            : tr("Saved %1 %2 to “%3”.").arg(provider->name(), item.id, name));
+        finishImport(openEditor, original.paths.first(), image, tr("%1 %2").arg(provider->name(), item.id));
     });
+}
+
+void OnlineDialog::finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name) {
+    if (openEditor) {
+        downloaded = image;
+        path = original;
+        accept();
+        return;
+    }
+    const auto group = collection->currentData().toString();
+    const auto saved = OnlineProvider::saveToLibrary(root, original, image, group);
+    if (!saved.success) status->setText(saved.message);
+    else status->setText(group.isEmpty() ? tr("Saved %1 to the Library.").arg(name)
+                                         : tr("Saved %1 to “%2”.").arg(name, group));
 }

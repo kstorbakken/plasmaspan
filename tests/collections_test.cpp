@@ -1,5 +1,6 @@
 #include "collections.h"
 #include "onlinedialog.h"
+#include "onlinegallery.h"
 #include "wallhaven.h"
 #include "setlibrarydialog.h"
 #include "settingsdialog.h"
@@ -9,6 +10,8 @@
 
 #include <QBuffer>
 #include <QCheckBox>
+#include <QClipboard>
+#include <QScrollBar>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QInputDialog>
@@ -348,6 +351,107 @@ private slots:
         QVERIFY(AppSettings::loadOnline("wallhaven").presets.isEmpty());
     }
 
+    void responsiveGallery() {
+        OnlineGallery gallery(nullptr);
+        gallery.resize(900, 480);
+        gallery.show();
+        for (int i = 0; i < 24; ++i) {
+            auto *tile = new QListWidgetItem("2520 × 1080", &gallery);
+            tile->setData(OnlineGallery::DimensionsRole, QSize(2520, 1080));
+        }
+        gallery.fitPage();
+        gallery.setCurrentRow(3);
+        QTRY_VERIFY(gallery.gridSize().width() >= 200);
+        const auto compact = gallery.gridSize();
+        gallery.resize(1898, 774);
+        QTRY_VERIFY(gallery.gridSize().width() > compact.width());
+        QVERIFY(gallery.gridSize().width() >= 300);
+        QTRY_VERIFY(!gallery.verticalScrollBar()->isVisible());
+        const auto last = gallery.visualItemRect(gallery.item(23));
+        QVERIFY(last.bottom() > gallery.viewport()->height() * 0.75);
+        QVERIFY(gallery.viewport()->rect().contains(last));
+        QCOMPARE(gallery.currentRow(), 3);
+        gallery.resize(900, 480);
+        QTRY_COMPARE(gallery.gridSize(), compact);
+        QCOMPARE(gallery.currentRow(), 3);
+    }
+
+    void pasteInEditor() {
+        QTemporaryDir temp;
+        auto prefs = AppSettings::load();
+        prefs.libraryDirectory = temp.path();
+        AppSettings::save(prefs);
+        WallpaperSplitter editor;
+        editor.show();
+        QTRY_VERIFY(editor.isActiveWindow());
+        const auto image = QImage::fromData(wallpaper());
+        QApplication::clipboard()->setImage(image);
+        QVERIFY(!prefs.onlineWallpapers);
+        QTest::keyClick(&editor, Qt::Key_V, Qt::ControlModifier);
+        QTRY_VERIFY(editor.findChild<QPushButton *>("applyButton")->isEnabled());
+        QVERIFY(!QDir(temp.filePath("originals")).exists());
+        QTimer::singleShot(0, [] {
+            auto *notice = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(notice);
+            notice->accept();
+        });
+        QVERIFY(QMetaObject::invokeMethod(&editor, "saveToLibrary"));
+        const auto sets = SetLibrary(temp.path()).sets();
+        QCOMPARE(sets.size(), 1);
+        const auto source = sets.first().manifest.value("sourcePath").toString();
+        QVERIFY(source.startsWith(temp.filePath("originals/clipboard-")));
+        QCOMPARE(QImage(source), image);
+        QCOMPARE(AppSettings::load().inputDirectory, prefs.inputDirectory);
+    }
+
+    void pasteInGallery() {
+        QTemporaryDir temp;
+        auto prefs = AppSettings::load();
+        prefs.libraryDirectory = temp.path();
+        AppSettings::save(prefs);
+        QVERIFY(Collections(temp.path()).create("Clipboard").success);
+        Network network;
+        OnlineDialog browser(nullptr, &network);
+        browser.show();
+        auto *query = browser.findChild<QLineEdit *>("onlineQuery");
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        auto *paste = browser.findChild<QPushButton *>("onlinePaste");
+        QTRY_VERIFY(query->hasFocus());
+        QTRY_COMPARE(gallery->count(), 1);
+        QTRY_COMPARE(network.urls.size(), 2);
+        QApplication::clipboard()->setText("mountains");
+        QTest::keyClick(query, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(query->text(), "mountains");
+        paste->click();
+        QCOMPARE(gallery->count(), 1);
+        QVERIFY(browser.findChild<QLabel *>("onlineStatus")->text().contains("Copy Image"));
+
+        const auto image = QImage::fromData(wallpaper());
+        QApplication::clipboard()->setImage(image);
+        QTest::keyClick(query, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(gallery->count(), 2);
+        QCOMPARE(gallery->currentRow(), 0);
+        QCOMPARE(gallery->item(0)->data(Qt::UserRole).toInt(), -1);
+        QCOMPARE(query->text(), "mountains");
+        paste->click();
+        QCOMPARE(gallery->count(), 2);
+        QVERIFY(!QDir(temp.filePath("originals")).exists());
+        browser.findChild<QComboBox *>("onlineCollection")->setCurrentIndex(1);
+        browser.findChild<QPushButton *>("onlineSave")->click();
+        const auto entries = SetLibrary(temp.path()).sets();
+        QCOMPARE(entries.size(), 1);
+        Collections::Groups groups;
+        QVERIFY(Collections(temp.path()).load(&groups).success);
+        QCOMPARE(groups.value("Clipboard"), QStringList{entries.first().id});
+        const auto path = entries.first().manifest.value("sourcePath").toString();
+        QCOMPARE(QImage(path), image);
+        browser.findChild<QPushButton *>("onlineEdit")->click();
+        QCOMPARE(browser.downloadedImage(), image);
+        QCOMPARE(browser.downloadedPath(), path);
+        QCOMPARE(network.urls.size(), 2);
+        QApplication::clipboard()->clear();
+    }
+
     void browseAndImport() {
         QTemporaryDir temp;
         auto prefs = AppSettings::load();
@@ -362,9 +466,8 @@ private slots:
         auto *search = browser.findChild<QPushButton *>("onlineSearch");
         search->click(); // cancel an outstanding search
         QTRY_COMPARE(gallery->count(), 1);
-        QTRY_VERIFY(!gallery->item(0)->icon().isNull());
-        QCOMPARE(gallery->iconSize().height(), 56);
-        QVERIFY(gallery->visualItemRect(gallery->item(0)).height() >= gallery->iconSize().height());
+        QTRY_VERIFY(!gallery->item(0)->data(Qt::DecorationRole).value<QPixmap>().isNull());
+        QVERIFY(gallery->visualItemRect(gallery->item(0)).height() > 56);
         QCOMPARE(network.urls.last().host(), "th.wallhaven.cc");
         QVERIFY(SetLibrary(temp.path()).sets().isEmpty());
         gallery->setCurrentRow(0);

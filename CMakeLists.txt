@@ -41,6 +41,8 @@ add_library(wallpaper_splitter_core STATIC
         src/onlineprovider.cpp
         src/wallhaven.cpp
         src/wallhavenprovider.cpp
+        src/clipboardimage.cpp
+        src/onlinegallery.cpp
         src/onlinedialog.cpp
         src/setlibrarydialog.cpp
         src/wallpapersetlist.cpp
