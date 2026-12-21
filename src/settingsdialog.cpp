@@ -58,20 +58,23 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     form->addRow(tr("Library folder:"), directoryRow(&libraryDirectory, this));
     libraryDirectory->setObjectName(QStringLiteral("libraryDirectory"));
     libraryDirectory->setToolTip(tr("Switches libraries. Existing sets stay in their current folder; select it again to access them."));
-    form->addRow(tr("Originals folder:"), directoryRow(&originalsDirectory, this));
+    auto *originalsField = directoryRow(&originalsDirectory, this);
+    form->addRow(tr("Downloads and pasted images:"), originalsField);
     originalsDirectory->setObjectName("originalsDirectory");
     originalsDirectory->setClearButtonEnabled(true);
-    originalsDirectory->setToolTip(tr("Downloads and pasted images are saved here. Changing this folder leaves existing files in place."));
-    auto *originalsHelp = new QLabel(tr("Downloads and pasted images go here. Leave blank to use the library’s originals folder."), this);
-    originalsHelp->setWordWrap(true);
-    form->addRow(originalsHelp);
+    originalsDirectory->setToolTip(tr("Leave blank to use the library’s originals folder. Existing files stay where they are."));
+    form->labelForField(originalsField)->setToolTip(originalsDirectory->toolTip());
     connect(libraryDirectory, &QLineEdit::textChanged, this, [this](const QString &folder) {
         originalsDirectory->setPlaceholderText(QDir(folder.trimmed()).filePath("originals"));
     });
     previewSeconds = new QSpinBox(this);
     previewSeconds->setObjectName(QStringLiteral("previewSeconds"));
     previewSeconds->setRange(1, 300);
-    previewSeconds->setSuffix(tr(" seconds"));
+    const auto updateDurationUnit = [this](int seconds) {
+        previewSeconds->setSuffix(seconds == 1 ? tr(" second") : tr(" seconds"));
+    };
+    connect(previewSeconds, &QSpinBox::valueChanged, this, updateDurationUnit);
+    updateDurationUnit(previewSeconds->value());
     form->addRow(tr("Preview duration:"), previewSeconds);
     fileNameTemplate = new QLineEdit(this);
     fileNameTemplate->setToolTip(tr("Fields: {source}, {screen}, {number}, {revision}, {digest}"));

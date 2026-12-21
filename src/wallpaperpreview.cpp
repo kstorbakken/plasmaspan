@@ -1,5 +1,11 @@
 #include "wallpaperpreview.h"
+#include <QDialog>
 #include <QDir>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
+#include <QVBoxLayout>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -84,4 +90,60 @@ OperationResult WallpaperPreview::finish() {
         lock.unlock();
     }
     return result;
+}
+
+void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens,
+                                     int seconds) {
+    const auto started = start(image, screens);
+    if (!started.success) {
+        QMessageBox::critical(parent, QObject::tr("Wallpaper preview failed"), started.message);
+        if (!active()) return;
+    }
+    // Every way of closing the dialog passes through restoration. A failure
+    // leaves the dialog and temporary files available for another attempt.
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QObject::tr("Wallpaper preview"));
+    dialog.setWindowFlag(Qt::WindowStaysOnTopHint);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+    auto *label = new QLabel(&dialog);
+    label->setWordWrap(true);
+    label->setMinimumWidth(label->fontMetrics().averageCharWidth() * 48);
+    layout->addWidget(label);
+    auto *end = new QPushButton(QObject::tr("End Preview"), &dialog);
+    end->setObjectName(QStringLiteral("endPreviewButton"));
+    layout->addWidget(end);
+    int remaining = seconds;
+    const auto updateLabel = [&] {
+        label->setText(remaining == 1 ? QObject::tr("Your previous wallpaper will return in 1 second.")
+                                      : QObject::tr("Your previous wallpaper will return in %1 seconds.").arg(remaining));
+    };
+    updateLabel();
+    QTimer timer;
+    timer.setInterval(1000);
+    QObject::connect(end, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(&timer, &QTimer::timeout, &dialog, [&] {
+        if (--remaining <= 0) dialog.accept();
+        else updateLabel();
+    });
+    timer.start();
+    // The online browser is a modal child of the editor. Minimize the whole
+    // window group so the editor doesn't obscure the wallpaper behind it.
+    QWidget *owner = parent->parentWidget() ? parent->parentWidget()->window() : nullptr;
+    const auto state = parent->windowState();
+    const auto ownerState = owner ? owner->windowState() : Qt::WindowStates{};
+    parent->showMinimized();
+    if (owner) owner->showMinimized();
+    for (;;) {
+        dialog.exec();
+        timer.stop();
+        const auto restored = finish();
+        if (restored.success) break;
+        QMessageBox::critical(&dialog, QObject::tr("Could not restore wallpaper"), restored.message);
+        label->setText(QObject::tr("The previous wallpaper could not be restored. Click End Preview to retry."));
+    }
+    if (owner) owner->setWindowState(ownerState);
+    parent->setWindowState(state);
+    parent->raise();
+    parent->activateWindow();
 }

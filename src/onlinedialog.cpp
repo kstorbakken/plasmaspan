@@ -4,6 +4,7 @@
 #include "clipboardimage.h"
 #include "appsettings.h"
 #include "wallhaven.h"
+#include "wallpaperpreview.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -24,8 +25,9 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
-    : QDialog(parent), network(manager ? manager : new QNetworkAccessManager(this)) {
+OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, PlasmaApplicator *applicator)
+    : QDialog(parent), network(manager ? manager : new QNetworkAccessManager(this)),
+      previewApplicator(applicator) {
     const auto preferences = AppSettings::load();
     root = preferences.libraryDirectory;
     originalsFolder = preferences.originalsFolder();
@@ -127,6 +129,9 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     layout->addLayout(framing);
     auto *actions = new QHBoxLayout;
     source = new QPushButton(tr("View source ↗"), this);
+    preview = new QPushButton(tr("Preview"), this);
+    preview->setObjectName("onlinePreview");
+    preview->setToolTip(tr("Temporarily try the selected library layout on your desktop."));
     edit = new QPushButton(tr("Open in Editor"), this);
     edit->setObjectName("onlineEdit");
     collection = new QComboBox(this);
@@ -149,6 +154,7 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     save->setObjectName("onlineSave");
     auto *close = new QPushButton(tr("Close"), this);
     actions->addWidget(source);
+    actions->addWidget(preview);
     actions->addWidget(edit);
     actions->addStretch();
     collection->setMaximumWidth(360);
@@ -182,12 +188,16 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager)
     });
     connect(previous, &QPushButton::clicked, this, [this] { browse(page - 1); });
     connect(next, &QPushButton::clicked, this, [this] { browse(page + 1); });
-    connect(gallery, &QListWidget::currentRowChanged, this, [this] { updateActions(); });
+    connect(gallery, &QListWidget::currentItemChanged, this, [this] {
+        previewBytes.clear();
+        updateActions();
+    });
     connect(source, &QPushButton::clicked, this, [this] {
         QDesktopServices::openUrl(items.at(gallery->currentItem()->data(Qt::UserRole).toInt()).source);
     });
-    connect(save, &QPushButton::clicked, this, [this] { importSelected(false); });
-    connect(edit, &QPushButton::clicked, this, [this] { importSelected(true); });
+    connect(preview, &QPushButton::clicked, this, [this] { importSelected(Action::Preview); });
+    connect(save, &QPushButton::clicked, this, [this] { importSelected(Action::Save); });
+    connect(edit, &QPushButton::clicked, this, [this] { importSelected(Action::Edit); });
     selectProvider(service->currentIndex());
     query->setFocus();
 }
@@ -306,6 +316,7 @@ void OnlineDialog::updateActions() {
     const bool selected = !downloading && gallery->currentItem();
     source->setEnabled(selected && gallery->currentItem()->data(Qt::UserRole).toInt() >= 0);
     paste->setEnabled(!downloading);
+    preview->setEnabled(selected);
     save->setEnabled(selected);
     edit->setEnabled(selected);
     gallery->setEnabled(!downloading);
@@ -326,6 +337,7 @@ void OnlineDialog::clearResults(int number) {
     cancelRequests();
     gallery->clear();
     items.clear();
+    previewBytes.clear();
     pasted = {};
     pastedPath.clear();
     page = lastPage = number;
@@ -350,7 +362,7 @@ void OnlineDialog::browse(int number) {
             pageLabel->setText(tr("%1 of %2").arg(page).arg(qMax(page, lastPage)));
             if (pasted.isNull())
                 status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
-                                                : tr("Select a wallpaper to download or view its source."));
+                                                : tr("Select a wallpaper to preview, edit, or save."));
             for (int i = 0; i < items.size(); ++i) {
                 const auto &item = items.at(i);
                 const auto caption = tr("%1 × %2").arg(item.size.width()).arg(item.size.height());
@@ -407,14 +419,18 @@ void OnlineDialog::pasteImage() {
     gallery->setCurrentItem(tile);
     gallery->scrollToTop();
     gallery->setFocus();
-    status->setText(tr("Pasted image ready to edit or save."));
+    status->setText(tr("Pasted image ready to preview, edit, or save."));
     updateActions();
 }
 
-void OnlineDialog::importSelected(bool openEditor) {
+void OnlineDialog::importSelected(Action action) {
     const int index = gallery->currentItem()->data(Qt::UserRole).toInt();
     if (index < 0) {
-        if (!openEditor && pastedPath.isEmpty()) {
+        if (action == Action::Preview) {
+            previewImage(pasted);
+            return;
+        }
+        if (action == Action::Save && pastedPath.isEmpty()) {
             const auto result = ClipboardImage::save(originalsFolder, pasted);
             if (!result.success) {
                 status->setText(result.message);
@@ -422,28 +438,62 @@ void OnlineDialog::importSelected(bool openEditor) {
             }
             pastedPath = result.paths.first();
         }
-        finishImport(openEditor, pastedPath, pasted, tr("clipboard image"));
+        finishImport(action == Action::Edit, pastedPath, pasted, tr("clipboard image"));
         return;
     }
     const auto item = items.at(index);
+    if (!previewBytes.isEmpty()) {
+        useDownload(action, item, previewBytes);
+        return;
+    }
     downloading = true;
     updateActions();
     status->setText(tr("Downloading %1 %2…").arg(provider->name(), item.id));
-    request(item.original, 64 * 1024 * 1024, [this, item, openEditor](const QByteArray &bytes, const QString &error) {
+    request(item.original, 64 * 1024 * 1024, [this, item, action](const QByteArray &bytes, const QString &error) {
         downloading = false;
         updateActions();
         if (!error.isEmpty()) {
             status->setText(error);
             return;
         }
-        QImage image;
-        const auto original = provider->saveOriginal(originalsFolder, item.id, bytes, &image);
-        if (!original.success) {
-            status->setText(original.message);
+        useDownload(action, item, bytes);
+    });
+}
+
+void OnlineDialog::useDownload(Action action, const OnlineWallpaper &item, const QByteArray &bytes) {
+    if (action == Action::Preview) {
+        const auto image = OnlineProvider::decode(bytes, false);
+        if (image.isNull()) {
+            status->setText(tr("Could not preview this image. Choose a JPEG or PNG up to 64 megapixels."));
             return;
         }
-        finishImport(openEditor, original.paths.first(), image, tr("%1 %2").arg(provider->name(), item.id));
-    });
+        // Reuse this download for another layout or a subsequent save of this selection.
+        previewBytes = bytes;
+        previewImage(image);
+        return;
+    }
+    QImage image;
+    const auto original = provider->saveOriginal(originalsFolder, item.id, bytes, &image);
+    if (!original.success) {
+        status->setText(original.message);
+        return;
+    }
+    finishImport(action == Action::Edit, original.paths.first(), image, tr("%1 %2").arg(provider->name(), item.id));
+}
+
+void OnlineDialog::previewImage(const QImage &image) {
+    QImage rendered;
+    QList<ScreenCrop> screens;
+    const auto layout = static_cast<BatchLayout>(saveLayout->currentData().toInt());
+    const auto prepared = OnlineProvider::prepareLayout(image, layout, &rendered, &screens);
+    if (!prepared.success) {
+        status->setText(prepared.message);
+        return;
+    }
+    status->clear();
+    DBusPlasmaApplicator plasma;
+    WallpaperPreview desktop(previewApplicator ? *previewApplicator : plasma);
+    desktop.showOnDesktop(this, rendered, screens, AppSettings::load().previewSeconds);
 }
 
 void OnlineDialog::finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name) {

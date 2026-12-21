@@ -29,6 +29,8 @@ public:
                                          const QByteArray &bytes, QImage *image) const = 0;
 
     static QImage decode(const QByteArray &bytes, bool thumbnail);
+    static OperationResult prepareLayout(const QImage &image, BatchLayout layout, QImage *rendered,
+                                         QList<ScreenCrop> *screens);
     static OperationResult saveToLibrary(const QString &root, const QString &path, const QImage &image,
                                          const QString &collection, BatchLayout layout);
 signals:

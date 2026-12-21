@@ -20,12 +20,17 @@ QImage OnlineProvider::decode(const QByteArray &bytes, bool thumbnail) {
     return reader.read();
 }
 
+OperationResult OnlineProvider::prepareLayout(const QImage &image, BatchLayout layout, QImage *rendered,
+                                               QList<ScreenCrop> *screens) {
+    return BatchSplitter::prepare(image, MonitorLayout::connectedMonitors(),
+        AppSettings::loadMonitors(), layout, rendered, screens);
+}
+
 OperationResult OnlineProvider::saveToLibrary(const QString &root, const QString &path, const QImage &image,
                                               const QString &collection, BatchLayout layout) {
     QImage rendered;
     QList<ScreenCrop> screens;
-    const auto prepared = BatchSplitter::prepare(image, MonitorLayout::connectedMonitors(),
-        AppSettings::loadMonitors(), layout, &rendered, &screens);
+    const auto prepared = prepareLayout(image, layout, &rendered, &screens);
     if (!prepared.success) return prepared;
     const auto preferences = AppSettings::load();
     const auto saved = OutputService::saveManaged(rendered, image.size(), screens, QFileInfo(path).fileName(),

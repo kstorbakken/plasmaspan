@@ -6,6 +6,8 @@
 #include <QLockFile>
 #include <optional>
 
+class QWidget;
+
 // Owns temporary crops until Plasma has confirmed restoration.
 class WallpaperPreview {
 public:
@@ -16,6 +18,7 @@ public:
     OperationResult finish();
     bool active() const { return !snapshot.isEmpty(); }
     static QString lockPath();
+    void showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens, int seconds);
 private:
     PlasmaApplicator &applicator;
     std::optional<QTemporaryDir> directory;

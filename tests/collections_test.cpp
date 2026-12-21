@@ -38,6 +38,8 @@ QByteArray wallpaper() {
     buffer.open(QIODevice::WriteOnly);
     QImage image(320, 90, QImage::Format_RGB32);
     image.fill(Qt::darkBlue);
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < 60; ++x) image.setPixelColor(x, y, Qt::red);
     image.save(&buffer, "PNG");
     return buffer.data();
 }
@@ -79,6 +81,27 @@ public:
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
         urls.append(request.url());
         return new Reply(request, request.url().host() == "wallhaven.cc" ? page : wallpaper(), status, this);
+    }
+};
+
+class PreviewDesktop : public PlasmaApplicator {
+public:
+    int restores{};
+    QList<QImage> crops;
+    QStringList temporaryFiles;
+    OperationResult captureWallpaper(QJsonArray *snapshot) override {
+        for (const auto &monitor : MonitorLayout::connectedMonitors()) snapshot->append(monitor.name);
+        return OperationResult::ok();
+    }
+    OperationResult apply(const QList<ScreenCrop> &, const QStringList &paths) override {
+        temporaryFiles = paths;
+        crops.clear();
+        for (const auto &path : paths) crops.append(QImage(path));
+        return OperationResult::ok();
+    }
+    OperationResult restoreWallpaper(const QJsonArray &) override {
+        ++restores;
+        return OperationResult::ok();
     }
 };
 
@@ -455,7 +478,8 @@ private slots:
         AppSettings::save(prefs);
         QVERIFY(Collections(temp.path()).create("Clipboard").success);
         Network network;
-        OnlineDialog browser(nullptr, &network);
+        PreviewDesktop desktop;
+        OnlineDialog browser(nullptr, &network, &desktop);
         browser.show();
         auto *query = browser.findChild<QLineEdit *>("onlineQuery");
         auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
@@ -484,6 +508,13 @@ private slots:
         auto *layout = browser.findChild<QComboBox *>("onlineSaveLayout");
         QCOMPARE(layout->currentData().toInt(), int(BatchLayout::Panorama));
         layout->setCurrentIndex(layout->findData(int(BatchLayout::Centered)));
+        QTimer::singleShot(0, &browser, [&browser] {
+            if (auto *end = browser.findChild<QPushButton *>("endPreviewButton")) end->click();
+        });
+        browser.findChild<QPushButton *>("onlinePreview")->click();
+        QCOMPARE(desktop.restores, 1);
+        QVERIFY(!QDir(prefs.originalsDirectory).exists());
+        QVERIFY(SetLibrary(temp.path()).sets().isEmpty());
         browser.findChild<QPushButton *>("onlineSave")->click();
         const auto entries = SetLibrary(temp.path()).sets();
         QCOMPARE(entries.size(), 1);
@@ -501,6 +532,66 @@ private slots:
         QCOMPARE(browser.downloadedPath(), path);
         QCOMPARE(network.urls.size(), 2);
         QApplication::clipboard()->clear();
+    }
+
+    void timedDesktopPreview() {
+        QTemporaryDir temp;
+        auto prefs = AppSettings::load();
+        prefs.libraryDirectory = temp.filePath("sets");
+        prefs.originalsDirectory = temp.filePath("originals");
+        prefs.previewSeconds = 1;
+        AppSettings::save(prefs);
+        Network network;
+        PreviewDesktop desktop;
+        WallpaperSplitter editor;
+        editor.show();
+        OnlineDialog browser(&editor, &network, &desktop);
+        browser.setModal(true);
+        browser.showMaximized();
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        auto *preview = browser.findChild<QPushButton *>("onlinePreview");
+        auto *mode = browser.findChild<QComboBox *>("onlineSaveLayout");
+        QVERIFY(preview && !preview->isEnabled());
+        QTRY_COMPARE(gallery->count(), 1);
+        gallery->setCurrentRow(0);
+        QVERIFY(preview->isEnabled());
+        const auto image = QImage::fromData(wallpaper());
+        int attempts = 0;
+        for (const auto layout : {BatchLayout::Panorama, BatchLayout::Stretch, BatchLayout::Centered}) {
+            mode->setCurrentIndex(mode->findData(int(layout)));
+            bool sawCountdown = false;
+            QTimer watch;
+            connect(&watch, &QTimer::timeout, &browser, [&] {
+                if (auto *end = browser.findChild<QPushButton *>("endPreviewButton"); end && end->isVisible()) {
+                    sawCountdown = true;
+                    if (layout != BatchLayout::Panorama) end->click();
+                }
+            });
+            watch.start(20);
+            preview->click();
+            ++attempts;
+            QTRY_COMPARE(desktop.restores, attempts);
+            QVERIFY(sawCountdown);
+            QVERIFY(browser.isMaximized());
+            QVERIFY(!editor.isMinimized());
+            QCOMPARE(gallery->currentRow(), 0);
+            QImage rendered;
+            QList<ScreenCrop> screens;
+            QVERIFY(BatchSplitter::prepare(image, MonitorLayout::connectedMonitors(), AppSettings::loadMonitors(),
+                                          layout, &rendered, &screens).success);
+            QCOMPARE(desktop.crops.size(), screens.size());
+            for (int i = 0; i < screens.size(); ++i) {
+                QCOMPARE(desktop.crops.at(i).convertToFormat(QImage::Format_RGB32),
+                         rendered.copy(screens.at(i).cropRect).convertToFormat(QImage::Format_RGB32));
+                QVERIFY(!QFileInfo::exists(desktop.temporaryFiles.at(i)));
+            }
+            QVERIFY(!QDir(prefs.originalsDirectory).exists());
+            QVERIFY(SetLibrary(prefs.libraryDirectory).sets().isEmpty());
+            QCOMPARE(network.urls.size(), 3);
+        }
+        browser.findChild<QPushButton *>("onlineSave")->click();
+        QCOMPARE(SetLibrary(prefs.libraryDirectory).sets().size(), 1);
+        QCOMPARE(network.urls.size(), 3);
     }
 
     void browseAndImport_data() {

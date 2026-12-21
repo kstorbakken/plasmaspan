@@ -19,7 +19,8 @@ class QMenu;
 
 class OnlineDialog : public QDialog {
 public:
-    explicit OnlineDialog(QWidget *parent = nullptr, QNetworkAccessManager *manager = nullptr);
+    explicit OnlineDialog(QWidget *parent = nullptr, QNetworkAccessManager *manager = nullptr,
+                          PlasmaApplicator *applicator = nullptr);
     ~OnlineDialog() override;
     QString downloadedPath() const { return path; }
     const QImage &downloadedImage() const { return downloaded; }
@@ -32,6 +33,8 @@ private:
     QString pastedPath;
     QPushButton *paste;
     QNetworkAccessManager *network;
+    PlasmaApplicator *previewApplicator;
+    QByteArray previewBytes;
     QSet<QNetworkReply *> pending;
     QLineEdit *query;
     QComboBox *service;
@@ -50,6 +53,7 @@ private:
     QPushButton *next;
     QPushButton *search;
     QPushButton *source;
+    QPushButton *preview;
     QPushButton *edit;
     QPushButton *save;
     QPushButton *newCollection;
@@ -68,7 +72,10 @@ private:
     void cancelRequests();
     void clearResults(int number);
     void browse(int number);
-    void importSelected(bool openEditor);
+    enum class Action { Preview, Edit, Save };
+    void importSelected(Action action);
+    void useDownload(Action action, const OnlineWallpaper &item, const QByteArray &bytes);
+    void previewImage(const QImage &image);
     void finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name);
     void pasteImage();
     bool eventFilter(QObject *object, QEvent *event) override;

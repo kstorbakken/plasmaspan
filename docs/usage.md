@@ -75,7 +75,7 @@ lists failures and skipped images.
 ## Try it on the desktop
 
 Click <kbd>Preview</kbd> to temporarily apply the current crop to the desktop.
-The editor minimizes while a countdown and **End Preview** button are shown.
+The app minimizes while a countdown and **End Preview** button are shown.
 The previous wallpaper returns after **15 seconds** by default, when you end the
 preview, or when you close the preview dialog. Change **Preview duration** in
 <kbd>Settings → General</kbd> (1–300 seconds).
@@ -201,6 +201,10 @@ window. Select a thumbnail to see the available actions.
 
 - **View source** opens the wallpaper page in your browser. Check the creator’s
   terms before sharing or reusing an image.
+- **Preview** temporarily applies the selected wallpaper to your desktop using
+  **Library layout**. This also works for pasted images. The [preview timer](#try-it-on-the-desktop)
+  restores your previous wallpaper, or click **End Preview** to return sooner.
+  Previewing does not save an original or add a library set.
 - **Save to Library** creates a set for your current monitors without changing
   the desktop. **Library layout** controls how downloads and pasted images are
   framed. **Fill panorama** (the default) fills the layout proportionally.
@@ -211,7 +215,7 @@ window. Select a thumbnail to see the available actions.
 - **Open in Editor** downloads the image for manual framing. Save it with
   **Apply → Save to Library**, then assign collections in the Library.
 
-Both download actions keep the original JPEG or PNG (up to 64 MiB and 64
+**Save to Library** and **Open in Editor** keep the original JPEG or PNG (up to 64 MiB and 64
 megapixels) in the [originals folder](#files-and-preferences) for re-cropping.
 Deleting a set keeps that original. Disabling online browsing leaves saved images and sets
 available offline. Slideshows use local crops and never fetch new images.
@@ -230,7 +234,7 @@ versions are migrated automatically. Managed wallpaper sets created by
 the **Apply** menu or a library batch are stored in
 `~/.local/share/wallpaper-splitter/sets` by default, or in your configured library folder.
 
-Use **Settings → General → Originals folder** to choose where new downloads
+Use **Settings → General → Downloads and pasted images** to choose where new downloads
 and pasted images are saved. Select a folder with **Browse** or enter its full
 path. Clear the field to use the `originals` subfolder of the current library.
 Changing this setting leaves existing originals and their saved paths in place.
