@@ -4,6 +4,7 @@
 #include "clipboardimage.h"
 #include "appsettings.h"
 #include "wallhaven.h"
+#include "galleryproviders.h"
 #include "wallpaperpreview.h"
 
 #include <QApplication>
@@ -42,6 +43,10 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, Plas
     controls->addWidget(service);
     providers = new QStackedWidget(this);
     addProvider(new WallhavenProvider);
+    addProvider(new PanoWallProvider);
+    addProvider(new PerfectHueProvider);
+    addProvider(new CommonsProvider);
+    service->setCurrentIndex(qMax(0, service->findData(AppSettings::onlineService())));
     query = new QLineEdit(this);
     query->setObjectName("onlineQuery");
     query->setPlaceholderText(tr("Search wallpapers"));
@@ -193,26 +198,39 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, Plas
     connect(save, &QPushButton::clicked, this, [this] { importSelected(Action::Save); });
     connect(edit, &QPushButton::clicked, this, [this] { importSelected(Action::Edit); });
     selectProvider(service->currentIndex());
-    query->setFocus();
 }
 
 void OnlineDialog::addProvider(OnlineProvider *entry) {
     service->addItem(entry->name(), entry->settingsKey());
     providers->addWidget(entry);
+    entry->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    connect(entry, &OnlineProvider::credentialsChanged, this, [this, entry] {
+        if (entry != provider) return;
+        refresh->stop();
+        clearResults(1);
+        status->setText(provider->searchIssue().isEmpty() ? tr("Press Search to load wallpapers.")
+                                                          : provider->searchIssue());
+        updateActions();
+    });
     connect(entry, &OnlineProvider::filtersChanged, this, [this, entry] {
         if (entry == provider) applyFilters();
     });
 }
 
 void OnlineDialog::selectProvider(int index) {
+    if (provider) provider->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     providers->setCurrentIndex(index);
     provider = static_cast<OnlineProvider *>(providers->currentWidget());
+    provider->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    AppSettings::saveOnlineService(provider->settingsKey());
     const auto preferences = AppSettings::loadOnline(provider->settingsKey());
     provider->restoreFilters(preferences.filters);
     savedFilters = preferences.presets;
     query->clear();
     searchText.clear();
     startSearch();
+    if (provider->searchIssue().isEmpty()) query->setFocus();
+    else provider->setFocus();
 }
 
 void OnlineDialog::applyFilters() {
@@ -279,8 +297,7 @@ void OnlineDialog::cancelRequests() {
     pending.clear();
 }
 
-void OnlineDialog::request(const QUrl &url, int limit, std::function<void(QByteArray, QString)> done) {
-    QNetworkRequest request(url);
+void OnlineDialog::request(QNetworkRequest request, int limit, std::function<void(QByteArray, QString)> done) {
     request.setRawHeader("User-Agent", "WallpaperSplitter (+https://github.com/kstorbakken/wallpaper_splitter)");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(30000);
@@ -299,6 +316,8 @@ void OnlineDialog::request(const QUrl &url, int limit, std::function<void(QByteA
         const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->property("oversized").toBool() || reply->bytesAvailable() > limit)
             done({}, tr("The download exceeds the size limit (%1 MiB).").arg(limit / 1024 / 1024));
+        else if ((code == 401 || code == 403) && reply->request().hasRawHeader("Authorization"))
+            done({}, tr("%1 rejected the API key. Check the key and press Search again.").arg(provider->name()));
         else if (code == 429) done({}, tr("%1’s request limit was reached. Try again later.").arg(provider->name()));
         else if (reply->error() != QNetworkReply::NoError) done({}, reply->errorString());
         else if (code != 200) done({}, tr("Unexpected HTTP response (%1).").arg(code));
@@ -340,41 +359,54 @@ void OnlineDialog::clearResults(int number) {
 
 void OnlineDialog::browse(int number) {
     clearResults(number);
+    const auto issue = provider->searchIssue();
+    if (!issue.isEmpty()) {
+        status->setText(issue);
+        updateActions();
+        return;
+    }
     status->setText(tr("Searching %1…").arg(provider->name()));
     updateActions();
-    request(provider->pageUrl(page), 1024 * 1024,
+    if (provider->hasCachedPage()) {
+        showResults({});
+        return;
+    }
+    request(provider->pageRequest(page), 4 * 1024 * 1024,
         [this](const QByteArray &bytes, const QString &error) {
-            if (!error.isEmpty()) {
-                status->setText(error);
-                return;
-            }
-            const auto result = provider->readPage(bytes, &items, &lastPage);
-            if (!result.success) {
-                status->setText(result.message);
-                return;
-            }
-            pageLabel->setText(tr("%1 of %2").arg(page).arg(qMax(page, lastPage)));
-            if (pasted.isNull())
-                status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
-                                                : tr("Select a wallpaper to preview, edit, or save."));
-            for (int i = 0; i < items.size(); ++i) {
-                const auto &item = items.at(i);
-                const auto caption = tr("%1 × %2").arg(item.size.width()).arg(item.size.height());
-                auto *tile = new QListWidgetItem(caption, gallery);
-                tile->setData(Qt::UserRole, i);
-                tile->setData(OnlineGallery::DimensionsRole, item.size);
-                tile->setToolTip(tr("%1 %2 — %3").arg(provider->name(), item.id, caption));
-                request(item.thumbnail, 2 * 1024 * 1024, [tile](const QByteArray &data, const QString &error) {
-                    const auto image = OnlineProvider::decode(data, true);
-                    if (image.isNull()) {
-                        tile->setText(tr("Preview unavailable"));
-                        tile->setToolTip(tile->toolTip() + '\n' + error);
-                    } else tile->setData(Qt::DecorationRole, QPixmap::fromImage(image));
-                });
-            }
-            gallery->fitPage();
-            updateActions();
+            if (!error.isEmpty()) status->setText(error);
+            else showResults(bytes);
         });
+}
+
+void OnlineDialog::showResults(const QByteArray &bytes) {
+    const auto result = provider->readPage(bytes, &items, &lastPage, page);
+    if (!result.success) {
+        status->setText(result.message);
+        return;
+    }
+    pageLabel->setText(provider->knowsPageCount() ? tr("%1 of %2").arg(page).arg(qMax(page, lastPage))
+                                                 : tr("Page %1").arg(page));
+    if (pasted.isNull())
+        status->setText(items.isEmpty() ? tr("No results. Try different keywords or filters.")
+                                        : tr("Select a wallpaper to preview, edit, or save."));
+    for (int i = 0; i < items.size(); ++i) {
+        const auto &item = items.at(i);
+        const auto caption = tr("%1 × %2").arg(item.size.width()).arg(item.size.height());
+        auto *tile = new QListWidgetItem(caption, gallery);
+        tile->setData(Qt::UserRole, i);
+        tile->setData(OnlineGallery::DimensionsRole, item.size);
+        const auto title = item.title.isEmpty() ? item.id : item.title;
+        tile->setToolTip(tr("%1 · %2 — %3").arg(provider->name(), title, caption).toHtmlEscaped());
+        request(QNetworkRequest(item.thumbnail), 2 * 1024 * 1024, [tile](const QByteArray &data, const QString &error) {
+            const auto image = OnlineProvider::decode(data, true);
+            if (image.isNull()) {
+                tile->setText(tr("Preview unavailable"));
+                tile->setToolTip(tile->toolTip() + '\n' + error);
+            } else tile->setData(Qt::DecorationRole, QPixmap::fromImage(image));
+        });
+    }
+    gallery->fitPage();
+    updateActions();
 }
 
 bool OnlineDialog::eventFilter(QObject *object, QEvent *event) {
@@ -442,13 +474,14 @@ void OnlineDialog::importSelected(Action action) {
     }
     downloading = true;
     updateActions();
-    status->setText(tr("Downloading %1 %2…").arg(provider->name(), item.id));
-    request(item.original, 64 * 1024 * 1024, [this, item, action](const QByteArray &bytes, const QString &error) {
-        if (!error.isEmpty()) status->setText(error);
-        else useDownload(action, item, bytes);
-        downloading = false;
-        updateActions();
-    });
+    status->setText(tr("Downloading from %1…").arg(provider->name()));
+    request(QNetworkRequest(item.original), 64 * 1024 * 1024,
+        [this, item, action](const QByteArray &bytes, const QString &error) {
+            if (!error.isEmpty()) status->setText(error);
+            else useDownload(action, item, bytes);
+            downloading = false;
+            updateActions();
+        });
 }
 
 void OnlineDialog::useDownload(Action action, const OnlineWallpaper &item, const QByteArray &bytes) {
@@ -469,7 +502,8 @@ void OnlineDialog::useDownload(Action action, const OnlineWallpaper &item, const
         status->setText(original.message);
         return;
     }
-    finishImport(action == Action::Edit, original.paths.first(), image, tr("%1 %2").arg(provider->name(), item.id));
+    const auto name = item.title.isEmpty() ? tr("%1 %2").arg(provider->name(), item.id) : item.title;
+    finishImport(action == Action::Edit, original.paths.first(), image, fontMetrics().elidedText(name, Qt::ElideRight, 260));
 }
 
 void OnlineDialog::previewImage(const QImage &image) {

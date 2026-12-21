@@ -23,7 +23,7 @@ public:
     void restoreFilters(const QVariantMap &values) override;
     void beginSearch(const QString &query) override;
     QUrl pageUrl(int page) const override;
-    OperationResult readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) override;
+    OperationResult readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage, int page = 1) override;
     OperationResult saveOriginal(const QString &directory, const QString &id,
                                  const QByteArray &bytes, QImage *image) const override {
         return Wallhaven::saveOriginal(directory, id, bytes, image);

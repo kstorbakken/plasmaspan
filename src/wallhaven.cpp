@@ -1,20 +1,13 @@
 #include "wallhaven.h"
-#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QTemporaryFile>
 #include <QUrlQuery>
 
 namespace {
 bool validId(const QString &id) {
     static const QRegularExpression pattern(QStringLiteral("\\A[a-z0-9]{6}\\z"));
     return pattern.match(id).hasMatch();
-}
-
-bool trustedUrl(const QUrl &url, const QString &host) {
-    return url.isValid() && url.scheme() == "https" && url.host() == host
-        && url.userInfo().isEmpty() && url.port(443) == 443;
 }
 }
 
@@ -68,7 +61,8 @@ OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpa
         const bool allowed = (rating == "sfw" && (purity == "100" || purity == "110"))
                           || (rating == "sketchy" && (purity == "010" || purity == "110"));
         if (!allowed || !validId(item.id) || item.size.isEmpty()
-            || !trustedUrl(item.thumbnail, "th.wallhaven.cc") || !trustedUrl(item.original, "w.wallhaven.cc"))
+            || !OnlineProvider::trustedUrl(item.thumbnail, "th.wallhaven.cc")
+            || !OnlineProvider::trustedUrl(item.original, "w.wallhaven.cc"))
             continue;
         item.source = QUrl("https://wallhaven.cc/w/" + item.id);
         items->append(item);
@@ -78,24 +72,5 @@ OperationResult Wallhaven::parsePage(const QByteArray &bytes, QList<OnlineWallpa
 
 OperationResult Wallhaven::saveOriginal(const QString &directory, const QString &id, const QByteArray &bytes,
                                         QImage *image) {
-    *image = validId(id) ? OnlineProvider::decode(bytes, false) : QImage();
-    if (image->isNull())
-        return OperationResult::failure(OperationError::ImageLayout,
-            QObject::tr("Invalid or oversized image. Choose a JPEG or PNG up to 64 megapixels."));
-    const auto ready = OutputService::ensureOriginalsFolder(directory);
-    if (!ready.success) return ready;
-    const QDir folder(directory);
-    const auto path = folder.filePath(QStringLiteral("wallhaven-%1.%2")
-        .arg(id, bytes.startsWith("\x89PNG") ? "png" : "jpg"));
-    QFile existing(path);
-    if (QFileInfo(existing).isFile() && !QFileInfo(existing).isSymLink() && existing.size() == bytes.size()
-        && existing.open(QIODevice::ReadOnly) && existing.readAll() == bytes)
-        return OperationResult::ok({path});
-    // Publish the complete download without overwriting any existing source file.
-    QTemporaryFile file(folder.filePath(".download-XXXXXX"));
-    if (!file.open() || file.write(bytes) != bytes.size() || !file.flush() || !file.rename(path))
-        return OperationResult::failure(OperationError::FileSystem,
-            QObject::tr("Cannot save the original to %1: %2").arg(path, file.errorString()));
-    file.setAutoRemove(false);
-    return OperationResult::ok({path});
+    return OnlineProvider::storeOriginal(directory, validId(id) ? "wallhaven-" + id : QString(), bytes, image);
 }

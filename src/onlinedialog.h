@@ -68,10 +68,11 @@ private:
     void populatePresets(QMenu *menu);
     void savePreset();
     void startSearch();
-    void request(const QUrl &url, int limit, std::function<void(QByteArray, QString)> done);
+    void request(QNetworkRequest request, int limit, std::function<void(QByteArray, QString)> done);
     void cancelRequests();
     void clearResults(int number);
     void browse(int number);
+    void showResults(const QByteArray &bytes);
     enum class Action { Preview, Edit, Save };
     void importSelected(Action action);
     void useDownload(Action action, const OnlineWallpaper &item, const QByteArray &bytes);

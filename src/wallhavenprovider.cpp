@@ -148,6 +148,6 @@ QUrl WallhavenProvider::pageUrl(int page) const {
     return Wallhaven::searchUrl(searchText, applied, page, randomSeed);
 }
 
-OperationResult WallhavenProvider::readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage) {
+OperationResult WallhavenProvider::readPage(const QByteArray &bytes, QList<OnlineWallpaper> *items, int *lastPage, int) {
     return Wallhaven::parsePage(bytes, items, lastPage, applied.value("purity").toString(), &randomSeed);
 }

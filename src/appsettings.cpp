@@ -116,6 +116,14 @@ void AppSettings::reset() {
     settings.remove(QStringLiteral("online"));
 }
 
+QString AppSettings::onlineService() {
+    return userSettings().value("online/service", "wallhaven").toString();
+}
+
+void AppSettings::saveOnlineService(const QString &service) {
+    userSettings().setValue("online/service", service);
+}
+
 BatchLayout AppSettings::onlineLayout() {
     bool valid = false;
     const auto value = userSettings().value("online/saveLayout").toInt(&valid);

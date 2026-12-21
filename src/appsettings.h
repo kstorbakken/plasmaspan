@@ -37,6 +37,8 @@ public:
     static UserPreferences load();
     static void save(const UserPreferences &preferences);
     static void reset();
+    static QString onlineService();
+    static void saveOnlineService(const QString &service);
     static BatchLayout onlineLayout();
     static void saveOnlineLayout(BatchLayout layout);
     static OnlinePreferences loadOnline(const QString &service);

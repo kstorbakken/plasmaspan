@@ -39,6 +39,7 @@ add_library(wallpaper_splitter_core STATIC
         src/setlibrary.cpp
         src/collections.cpp
         src/onlineprovider.cpp
+        src/galleryproviders.cpp
         src/wallhaven.cpp
         src/wallhavenprovider.cpp
         src/clipboardimage.cpp

@@ -181,26 +181,38 @@ a set or replacing its crops keeps its memberships. To rotate a theme, use
 
 Turn on **Enable online wallpaper browsing** under **Settings → General**,
 then choose **Open → Browse online wallpapers…**. This feature is off by
-default. The **Service** menu currently offers [Wallhaven](https://wallhaven.cc/).
-Opening the browser requests results and previews from the selected service.
-Wallhaven works without an account or API key.
+default. Choose a **Service**, enter keywords if you like, and press **Search**
+or Enter. The browser remembers your last service and requests results and
+thumbnails from it when you reopen the window. Keywords are cleared when
+you switch services or close the browser.
 
-- Enter keywords and press **Search** or Enter. Leave the field blank to browse
-  without keywords. **Automatic** shows the latest uploads for a blank search
-  and sorts keyword searches by relevance.
-- Choose any combination of **General**, **Anime**, and **People**. The default
-  is **SFW only**. Wallhaven's **Sketchy** rating may include suggestive images.
-  The browser only shows it when you select **SFW + Sketchy** or **Sketchy only**.
-- Filter by aspect ratio, minimum or exact resolution, and color. For example,
-  try **Dual (32:9)** and **At least** **3840 × 1080** for two Full HD displays.
-  Choose **Toplist** to select a time period.
-- Filter changes refresh the current search and are remembered per service,
-  including the content rating. Keywords are cleared when you reopen the browser.
-- Choose **Presets → Save filters as…** to name a combination. Pick the name
-  to reuse it with the current keywords. Saving under an existing name asks
-  before replacing it. **Presets → Delete preset** removes a saved combination.
-  **Reset filters** returns to the defaults, including **SFW only**, and keeps
-  your presets and current search terms.
+- **Wallhaven** works without a key. Choose **General**, **Anime**, **People**,
+  or a combination. **SFW only** is the default. Wallhaven’s **Sketchy** rating
+  may include suggestive images. **Automatic** shows the latest uploads or
+  sorts keyword searches by relevance. Choose **Toplist** for a time period.
+  Filter by color, aspect ratio, and minimum or exact resolution. Try
+  **Dual (32:9)** and **At least** **3840 × 1080** for two Full HD displays.
+- **PanoWall** offers photographs for one to four horizontal screens.
+  **Automatic** uses your screen count and suggests a download resolution.
+  Override either setting for a different crop. Search by photo title or
+  filter by season and time of day. No key is needed.
+- **Perfect Hue** requires a free API key. Click **Get a free key**, sign in
+  on the site, then paste the key into **API key** and press Enter. The key
+  stays in memory until you close the browser and is sent only to Perfect Hue’s
+  catalog API. Search titles or filenames, choose a screen format, or sort by
+  date, hue, likes, or downloads.
+- **Wikimedia Commons** opens with **Quality panoramas**. For a wider search,
+  choose **Panoramas category** or **All images**. A blank search under
+  **All images** starts with landscapes. Choose a minimum resolution, file
+  type, and sort order. No key is needed. Check **View source** for the
+  author and license of each file.
+
+Content ratings apply only to Wallhaven. Each service remembers its own filters
+and presets. Filter changes refresh the current search. Choose **Presets →
+Save filters as…** to name a combination. Select a preset to reuse it with the
+current keywords. Saving under an existing name asks before replacing it.
+**Presets → Delete preset** removes a saved combination. **Reset filters** keeps
+your presets and search terms.
 
 The gallery adjusts the preview size and column count when you resize the
 window. Select a thumbnail to see the available actions.

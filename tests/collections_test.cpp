@@ -2,6 +2,7 @@
 #include "onlinedialog.h"
 #include "onlinegallery.h"
 #include "wallhaven.h"
+#include "galleryproviders.h"
 #include "setlibrarydialog.h"
 #include "settingsdialog.h"
 #include "slideshowdialog.h"
@@ -15,6 +16,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QInputDialog>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -81,6 +83,43 @@ public:
     QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
         urls.append(request.url());
         return new Reply(request, request.url().host() == "wallhaven.cc" ? page : wallpaper(), status, this);
+    }
+};
+
+const QByteArray panoPage =
+    "{\"pictures\":["
+    "{\"name\":\"20260625_202519_H2-1\",\"title\":\"Evening Lake\",\"heights\":[1080,1440],\"screens\":2,"
+    "\"season\":\"summer\",\"daytime\":\"evening\"},"
+    "{\"name\":\"../bad\",\"heights\":[1080,1440],\"screens\":2},"
+    "{\"name\":\"20260625_202519_H1-1\",\"heights\":[1080,1440],\"screens\":1}]}";
+
+const QByteArray huePage =
+    "{\"count\":1,\"wallpapers\":[{"
+    "\"id\":\"aug142026-2\",\"width\":7680,\"height\":2160,\"media\":\"image\",\"format\":\"superwide\","
+    "\"work\":{\"title\":\"Blue Lake\",\"url\":\"https://perfecthue.com/wallpapers/blue-lake\"},"
+    "\"thumb\":\"https://perfecthue.com/stream/thumbs/aug142026-2.webp\","
+    "\"url\":\"https://perfecthue.com/stream/content/aug142026-2.png\"}]}";
+
+const QByteArray commonsPage =
+    "{\"continue\":{\"gsroffset\":24,\"continue\":\"gsroffset||\"},"
+    "\"query\":{\"pages\":[{\"pageid\":123,\"index\":1,\"title\":\"File:Lake.jpg\",\"imageinfo\":[{"
+    "\"url\":\"https://upload.wikimedia.org/wikipedia/commons/a/ab/Lake.jpg\","
+    "\"thumburl\":\"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lake.jpg/500px-Lake.jpg\","
+    "\"descriptionurl\":\"https://commons.wikimedia.org/wiki/File:Lake.jpg\","
+    "\"width\":9000,\"height\":2700,\"size\":10000000,\"mime\":\"image/jpeg\"}]}]}}";
+
+class GalleryNetwork : public QNetworkAccessManager {
+public:
+    QList<QNetworkRequest> requests;
+    int hueStatus{200};
+    QNetworkReply *createRequest(Operation, const QNetworkRequest &request, QIODevice *) override {
+        requests.append(request);
+        const auto url = request.url();
+        if (url.path() == "/api/v1/wallpapers") return new Reply(request, huePage, hueStatus, this);
+        if (url.path() == "/data/all.json") return new Reply(request, panoPage, 200, this);
+        if (url.path() == "/w/api.php") return new Reply(request, commonsPage, 200, this);
+        if (url.host() == "wallhaven.cc") return new Reply(request, page, 200, this);
+        return new Reply(request, wallpaper(), 200, this);
     }
 };
 
@@ -458,6 +497,196 @@ private slots:
         });
         menu->actions().last()->menu()->actions().first()->trigger();
         QVERIFY(AppSettings::loadOnline("wallhaven").presets.isEmpty());
+    }
+
+    void panoWallCatalog() {
+        PanoWallProvider provider;
+        const QVariantMap selected{{"screens", 2}, {"height", 1440}, {"season", "summer"}, {"daytime", "evening"}};
+        provider.restoreFilters(selected);
+        provider.beginSearch("lake");
+        QCOMPARE(provider.pageUrl(1), QUrl("https://panowall.net/data/all.json"));
+        QList<OnlineWallpaper> items;
+        int pages;
+        QVERIFY(!provider.readPage("{}", &items, &pages).success);
+        QVERIFY(provider.readPage(panoPage, &items, &pages).success);
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().size, QSize(5120, 1440));
+        QCOMPARE(items.first().source.path(), "/en/images/20260625_202519_H2-1.html");
+        QCOMPARE(items.first().original.path(), "/images/20260625_202519_H2-1_1440p.jpg");
+        QCOMPARE(items.first().thumbnail.path(), "/images/20260625_202519_H2-1_thumb.jpg");
+        QVERIFY(provider.hasCachedPage());
+        provider.restoreFilters({{"screens", 2}, {"height", 1440}, {"season", "winter"}});
+        provider.beginSearch({});
+        QVERIFY(provider.readPage({}, &items, &pages).success);
+        QVERIFY(items.isEmpty());
+        provider.restoreFilters(selected);
+        provider.beginSearch("lake");
+        QJsonArray many;
+        auto photo = QJsonDocument::fromJson(panoPage).object().value("pictures").toArray().first().toObject();
+        for (int i = 100; i < 125; ++i) {
+            photo.insert("name", QString::number(i));
+            many.append(photo);
+        }
+        QVERIFY(provider.readPage(QJsonDocument(QJsonObject{{"pictures", many}}).toJson(), &items, &pages).success);
+        QCOMPARE(pages, 2);
+        QCOMPARE(items.size(), 24);
+        QCOMPARE(items.first().id, "124_1440p");
+        QVERIFY(provider.readPage({}, &items, &pages, 2).success);
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().id, "100_1440p");
+    }
+
+    void perfectHueKeyAndCatalog() {
+        AppSettings::saveOnlineService("perfecthue");
+        GalleryNetwork network;
+        OnlineDialog browser(nullptr, &network);
+        browser.show();
+        auto *status = browser.findChild<QLabel *>("onlineStatus");
+        auto *key = browser.findChild<QLineEdit *>("perfecthueKey");
+        auto *search = browser.findChild<QPushButton *>("onlineSearch");
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        QCOMPARE(key->echoMode(), QLineEdit::Password);
+        QVERIFY(network.requests.isEmpty());
+        QVERIFY(status->text().contains("API key"));
+        key->setText("bad key");
+        search->click();
+        QVERIFY(network.requests.isEmpty());
+        key->setText("test-secret");
+        QVERIFY(network.requests.isEmpty());
+        network.hueStatus = 401;
+        QTest::keyClick(key, Qt::Key_Return);
+        QTRY_VERIFY(status->text().contains("rejected"));
+        network.hueStatus = 200;
+        browser.findChild<QComboBox *>("perfecthue_format")->setCurrentIndex(1);
+        browser.findChild<QComboBox *>("perfecthue_sort")->setCurrentIndex(2);
+        QTRY_COMPARE(gallery->count(), 1);
+        const auto request = network.requests.at(1);
+        QCOMPARE(request.url().host(), "perfecthue.com");
+        QCOMPARE(QUrlQuery(request.url()).queryItemValue("format"), "superwide");
+        QCOMPARE(QUrlQuery(request.url()).queryItemValue("sort"), "hue");
+        QCOMPARE(request.rawHeader("Authorization"), "Bearer test-secret");
+        QVERIFY(!request.url().toString().contains("test-secret"));
+        const auto filters = AppSettings::loadOnline("perfecthue").filters;
+        QCOMPARE(filters, (QVariantMap{{"format", "superwide"}, {"sort", "hue"}}));
+        auto *query = browser.findChild<QLineEdit *>("onlineQuery");
+        query->setText("mountain");
+        search->click();
+        QCOMPARE(gallery->count(), 0);
+        query->setText("lake");
+        search->click();
+        QCOMPARE(gallery->count(), 1);
+        QCOMPARE(network.requests.size(), 4); // two catalog attempts, two thumbnails
+        key->clear();
+        QCOMPARE(gallery->count(), 0);
+        key->setText("another-key");
+        search->click();
+        QCOMPARE(network.requests.last().rawHeader("Authorization"), "Bearer another-key");
+        auto *service = browser.findChild<QComboBox *>("onlineService");
+        service->setCurrentIndex(service->findData("commons")); // cancel in-flight Hue results
+        QTRY_COMPARE(gallery->count(), 1);
+        QCOMPARE(gallery->item(0)->data(OnlineGallery::DimensionsRole).toSize(), QSize(9000, 2700));
+        for (const auto &req : std::as_const(network.requests))
+            if (req.url().path() != "/api/v1/wallpapers") QVERIFY(!req.hasRawHeader("Authorization"));
+        QCOMPARE(AppSettings::onlineService(), "commons");
+        OnlineDialog reopened(nullptr, &network);
+        QCOMPARE(reopened.findChild<QComboBox *>("onlineService")->currentData().toString(), "commons");
+        QVERIFY(reopened.findChild<QLineEdit *>("perfecthueKey")->text().isEmpty());
+        QCOMPARE(network.requests.last().url().host(), "commons.wikimedia.org");
+    }
+
+    void commonsSearchAndValidation() {
+        CommonsProvider provider;
+        provider.restoreFilters({{"size", "5120x1440"}, {"mime", "image/jpeg"}, {"sort", "create_timestamp_desc"}});
+        provider.beginSearch("a+b & lake");
+        const QUrlQuery query(provider.pageUrl(1));
+        const auto terms = query.queryItemValue("gsrsearch", QUrl::FullyDecoded);
+        QVERIFY(terms.contains("a+b & lake"));
+        QVERIFY(terms.contains("Quality images of panoramas"));
+        QVERIFY(terms.contains("filew:>5120 fileh:>1440 filemime:image/jpeg"));
+        QCOMPARE(query.queryItemValue("gsrsort"), "create_timestamp_desc");
+        QList<OnlineWallpaper> items;
+        int pages;
+        QVERIFY(provider.readPage(commonsPage, &items, &pages).success);
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().title, "Lake.jpg");
+        QCOMPARE(items.first().source.host(), "commons.wikimedia.org");
+        QCOMPARE(pages, 2);
+        QCOMPARE(QUrlQuery(provider.pageUrl(2)).queryItemValue("gsroffset"), "24");
+        QVERIFY(provider.readPage(R"({"batchcomplete":true})", &items, &pages, 2).success);
+        QCOMPARE(pages, 2);
+        QVERIFY(items.isEmpty());
+        QVERIFY(!provider.readPage("{}", &items, &pages).success);
+        const auto error = provider.readPage(R"({"error":{"info":"Try later"}})", &items, &pages);
+        QVERIFY(!error.success && error.message.contains("Try later"));
+        for (const auto &invalid : {QByteArray(commonsPage).replace("9000", "90000"),
+                                    QByteArray(commonsPage).replace("image/jpeg", "image/svg+xml"),
+                                    QByteArray(commonsPage).replace("upload.wikimedia.org", "upload.wikimedia.org.invalid"),
+                                    QByteArray(commonsPage).replace("thumb.wikimedia.org", "example.com"),
+                                    QByteArray(commonsPage).replace("https://commons", "http://commons")}) {
+            QVERIFY(provider.readPage(invalid, &items, &pages).success);
+            QVERIFY(items.isEmpty());
+        }
+        PerfectHueProvider hue;
+        hue.beginSearch({});
+        for (const auto &invalid : {QByteArray(huePage).replace("aug142026-2", "../unsafe"),
+                                    QByteArray(huePage).replace("perfecthue.com/stream", "example.com/stream"),
+                                    QByteArray(huePage).replace("https://", "file://"),
+                                    QByteArray(huePage).replace("\"image\"", "\"video\"")}) {
+            QVERIFY(hue.readPage(invalid, &items, &pages).success);
+            QVERIFY(items.isEmpty());
+        }
+    }
+
+    void providerImports_data() {
+        QTest::addColumn<QString>("service");
+        QTest::addColumn<QString>("filename");
+        QTest::newRow("PanoWall") << QString("panowall") << QString("panowall-20260625_202519_H2-1_1440p.png");
+        QTest::newRow("Perfect Hue") << QString("perfecthue") << QString("perfecthue-aug142026-2.png");
+        QTest::newRow("Wikimedia Commons") << QString("commons") << QString("commons-123.png");
+    }
+
+    void providerImports() {
+        QFETCH(QString, service);
+        QFETCH(QString, filename);
+        QTemporaryDir temp;
+        auto prefs = AppSettings::load();
+        prefs.libraryDirectory = temp.filePath("library");
+        prefs.originalsDirectory = temp.filePath("downloads");
+        prefs.previewSeconds = 1;
+        AppSettings::save(prefs);
+        QVERIFY(Collections(prefs.libraryDirectory).create("Lakes").success);
+        AppSettings::saveOnline("panowall", {{{"screens", 2}, {"height", 1440}}, {}});
+        GalleryNetwork network;
+        PreviewDesktop desktop;
+        OnlineDialog browser(nullptr, &network, &desktop);
+        browser.show();
+        auto *selector = browser.findChild<QComboBox *>("onlineService");
+        QCOMPARE(selector->count(), 4);
+        selector->setCurrentIndex(selector->findData(service));
+        if (service == "perfecthue") {
+            browser.findChild<QLineEdit *>("perfecthueKey")->setText("sample");
+            browser.findChild<QPushButton *>("onlineSearch")->click();
+        }
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        QTRY_COMPARE(gallery->count(), 1);
+        QTRY_VERIFY(!gallery->item(0)->data(Qt::DecorationRole).value<QPixmap>().isNull());
+        gallery->setCurrentRow(0);
+        browser.findChild<QComboBox *>("onlineCollection")->setCurrentIndex(1);
+        browser.findChild<QPushButton *>("onlinePreview")->click();
+        QTRY_COMPARE(desktop.restores, 1);
+        QVERIFY(!QDir(prefs.originalsDirectory).exists());
+        QVERIFY(!network.requests.last().hasRawHeader("Authorization"));
+        const int requests = network.requests.size();
+        browser.findChild<QPushButton *>("onlineSave")->click();
+        const auto sets = SetLibrary(prefs.libraryDirectory).sets();
+        QCOMPARE(sets.size(), 1);
+        Collections::Groups groups;
+        QVERIFY(Collections(prefs.libraryDirectory).load(&groups).success);
+        QCOMPARE(groups.value("Lakes"), QStringList{sets.first().id});
+        browser.findChild<QPushButton *>("onlineEdit")->click();
+        QCOMPARE(browser.downloadedPath(), QDir(prefs.originalsDirectory).filePath(filename));
+        QCOMPARE(QImage(browser.downloadedPath()), browser.downloadedImage());
+        QCOMPARE(network.requests.size(), requests);
     }
 
     void responsiveGallery() {
