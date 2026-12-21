@@ -28,10 +28,6 @@ vertical dragging instead.
 
 ### Copy from a browser
 
-Two places to look for wide wallpapers are [r/MultiWall](https://www.reddit.com/r/multiwall/)
-and [Ultrawide Wallpapers](https://ultrawidewallpapers.net/). Check the source’s
-usage terms and choose an image that fits your combined screen resolution.
-
 Open the full-size wallpaper in your browser and choose **Copy Image**. In the
 editor, press **Ctrl+V**. This works with online browsing disabled. Copying a
 link or a page address won't download the file. Copying a thumbnail gives you
