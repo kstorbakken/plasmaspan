@@ -2,6 +2,7 @@
 #include <QDBusInterface>
 #include <QDialog>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QLabel>
 #include <QMessageBox>
@@ -17,46 +18,65 @@ namespace {
 class DesktopWait final : public QEventLoop {
     Q_OBJECT
 public:
-    bool run(int seconds) {
+    // An empty result asks the caller to use the countdown dialog instead.
+    std::optional<WallpaperPreview::Outcome> run(int seconds) {
         QDBusInterface kwin("org.kde.KWin", "/KWin", "org.kde.KWin");
-        if (!kwin.isValid()) return false;
+        if (!kwin.isValid()) return {};
         const auto showing = kwin.property("showingDesktop");
-        if (!showing.isValid()) return false;
+        if (!showing.isValid()) return {};
         if (!kwin.connection().connect(kwin.service(), kwin.path(), kwin.interface(),
-                                       "showingDesktopChanged", this, SLOT(desktopChanged(bool)))) return false;
+                                       "showingDesktopChanged", this, SLOT(desktopChanged(bool)))) return {};
         QTimer timer;
         timer.setSingleShot(true);
         connect(&timer, &QTimer::timeout, this, &QEventLoop::quit);
-        if (!showing.toBool()) {
-            // showDesktop is a no-reply method. Wait briefly for KWin's signal
-            // before falling back to the countdown on unsupported desktops.
-            timer.start(1000);
-            kwin.call(QDBus::NoBlock, "showDesktop", true);
-            exec(QEventLoop::ExcludeUserInputEvents);
-            if (dismissed) return true;
-            if (!confirmed && !kwin.property("showingDesktop").toBool()) {
-                kwin.call(QDBus::NoBlock, "showDesktop", false);
-                return false;
+        const bool alreadyShowing = showing.toBool();
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            if (!alreadyShowing) {
+                // A late "off" signal from a previous transition cannot end a
+                // preview that hasn't started. Wait for "on" or the deadline.
+                waitingForShow = true;
+                timer.start(1000);
+                kwin.call(QDBus::NoBlock, "showDesktop", true);
+                const bool confirmed = waitForChange();
+                if (!kwin.property("showingDesktop").toBool()) {
+                    if (confirmed) continue; // Switched back during startup.
+                    kwin.call(QDBus::NoBlock, "showDesktop", false);
+                    return {};
+                }
             }
+
+            waitingForShow = false;
+            QElapsedTimer visible;
+            visible.start();
+            timer.start(seconds * 1000);
+            // Ignore stale "off" notifications without extending the timer.
+            bool dismissed = false;
+            while (waitForChange()) {
+                if (!kwin.property("showingDesktop").toBool()) {
+                    dismissed = true;
+                    break;
+                }
+            }
+            if (!dismissed) {
+                if (!alreadyShowing) kwin.call(QDBus::NoBlock, "showDesktop", false);
+                return WallpaperPreview::Outcome::Finished;
+            }
+            // A reversal in the first few frames can leave no visible preview.
+            // Retry once with the same crops, then use the normal countdown.
+            if (alreadyShowing || visible.elapsed() >= 75)
+                return WallpaperPreview::Outcome::DesktopDismissed;
         }
-        confirmed = true;
-        timer.start(seconds * 1000);
-        exec(QEventLoop::ExcludeUserInputEvents);
-        if (!showing.toBool() && !dismissed)
-            kwin.call(QDBus::NoBlock, "showDesktop", false);
-        return true;
+        return {};
     }
 
 private slots:
     void desktopChanged(bool showing) {
-        if (showing && confirmed) return;
-        confirmed = showing;
-        dismissed = !showing;
-        quit();
+        if (showing == waitingForShow) exit(StateChanged);
     }
 private:
-    bool confirmed{false};
-    bool dismissed{false};
+    static constexpr int StateChanged = 1;
+    bool waitingForShow{false};
+    bool waitForChange() { return exec(QEventLoop::ExcludeUserInputEvents) == StateChanged; }
 };
 }
 
@@ -143,17 +163,18 @@ OperationResult WallpaperPreview::finish() {
     return result;
 }
 
-void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens,
-                                     int seconds, bool hideAllWindows) {
+WallpaperPreview::Outcome WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image,
+        const QList<ScreenCrop> &screens, int seconds, bool hideAllWindows) {
     const auto started = start(image, screens);
     if (!started.success) {
         QMessageBox::critical(parent, QObject::tr("Wallpaper preview failed"), started.message);
-        if (!active()) return;
+        if (!active()) return Outcome::Failed;
     }
-    const bool usedDesktop = started.success && hideAllWindows && DesktopWait().run(seconds);
-    if (usedDesktop) {
+    std::optional<Outcome> desktopResult;
+    if (started.success && hideAllWindows) desktopResult = DesktopWait().run(seconds);
+    if (desktopResult) {
         const auto restored = finish();
-        if (restored.success) return;
+        if (restored.success) return *desktopResult;
         QMessageBox::critical(parent, QObject::tr("Could not restore wallpaper"), restored.message);
     }
     // Every way of closing the dialog passes through restoration. A failure
@@ -183,7 +204,7 @@ void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const
         if (--remaining <= 0) dialog.accept();
         else updateLabel();
     });
-    if (usedDesktop)
+    if (desktopResult)
         label->setText(QObject::tr("The previous wallpaper could not be restored. Click End Preview to retry."));
     else
         timer.start();
@@ -206,6 +227,7 @@ void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const
     parent->setWindowState(state);
     parent->raise();
     parent->activateWindow();
+    return started.success ? desktopResult.value_or(Outcome::Finished) : Outcome::Failed;
 }
 
 #include "wallpaperpreview.moc"

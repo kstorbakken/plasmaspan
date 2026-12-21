@@ -12,14 +12,29 @@ class FakeKWin : public QObject {
 public:
     bool showing{false};
     bool ignoreRequests{false};
+    bool notifyOffFirst{false};
+    int interruptions{};
     QList<bool> calls;
 
 public slots:
     Q_NOREPLY void showDesktop(bool show) {
         calls.append(show);
         if (ignoreRequests) return;
+        if (show && notifyOffFirst) {
+            emit showingDesktopChanged(false);
+            QTimer::singleShot(30, this, [this] {
+                showing = true;
+                emit showingDesktopChanged(true);
+            });
+            return;
+        }
         showing = show;
         emit showingDesktopChanged(show);
+        if (show && interruptions > 0) {
+            --interruptions;
+            showing = false;
+            emit showingDesktopChanged(false);
+        }
     }
 
 signals:
@@ -49,10 +64,10 @@ class DesktopPreviewTest : public QObject {
     FakeWallpaper wallpaper;
     QWidget editor;
 
-    void preview(int seconds) {
+    WallpaperPreview::Outcome preview(int seconds) {
         QImage image(16, 16, QImage::Format_RGB32);
         image.fill(Qt::blue);
-        WallpaperPreview(wallpaper).showOnDesktop(&editor, image,
+        return WallpaperPreview(wallpaper).showOnDesktop(&editor, image,
             {{"screen", 1, image.rect(), image.rect()}}, seconds, true);
     }
 
@@ -72,11 +87,13 @@ private slots:
         kwin.calls.clear();
         kwin.showing = false;
         kwin.ignoreRequests = false;
+        kwin.notifyOffFirst = false;
+        kwin.interruptions = 0;
         wallpaper.restores = 0;
     }
 
     void timerRestoresWindows() {
-        preview(1);
+        QCOMPARE(preview(1), WallpaperPreview::Outcome::Finished);
         QTRY_COMPARE(kwin.calls, (QList<bool>{true, false}));
         QVERIFY(!kwin.showing);
         QCOMPARE(wallpaper.restores, 1);
@@ -91,6 +108,38 @@ private slots:
         QCOMPARE(wallpaper.restores, 1);
     }
 
+    void offNotificationBeforeConfirmation() {
+        kwin.notifyOffFirst = true;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QCOMPARE(preview(1), WallpaperPreview::Outcome::Finished);
+        QVERIFY(elapsed.elapsed() >= 900);
+        QTRY_COMPARE(kwin.calls, (QList<bool>{true, false}));
+        QVERIFY(!kwin.showing);
+        QCOMPARE(wallpaper.restores, 1);
+    }
+
+    void interruptedStartupRetriesWithoutRestoringWallpaper() {
+        kwin.interruptions = 1;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QCOMPARE(preview(1), WallpaperPreview::Outcome::Finished);
+        QVERIFY(elapsed.elapsed() >= 900);
+        QTRY_COMPARE(kwin.calls, (QList<bool>{true, true, false}));
+        QVERIFY(!kwin.showing);
+        QCOMPARE(wallpaper.restores, 1);
+    }
+
+    void staleOffNotificationDuringPreview() {
+        QTimer::singleShot(200, this, [this] {
+            QVERIFY(kwin.showing);
+            emit kwin.showingDesktopChanged(false);
+        });
+        QCOMPARE(preview(1), WallpaperPreview::Outcome::Finished);
+        QTRY_COMPARE(kwin.calls, (QList<bool>{true, false}));
+        QCOMPARE(wallpaper.restores, 1);
+    }
+
     void userBringsWindowsBack() {
         QElapsedTimer elapsed;
         elapsed.start();
@@ -100,14 +149,22 @@ private slots:
             kwin.showing = false;
             emit kwin.showingDesktopChanged(false);
         });
-        preview(5);
+        QCOMPARE(preview(5), WallpaperPreview::Outcome::DesktopDismissed);
         QVERIFY(elapsed.elapsed() < 4000);
         QCOMPARE(kwin.calls, QList<bool>{true});
         QCOMPARE(wallpaper.restores, 1);
     }
 
-    void unconfirmedRequestFallsBackToCountdown() {
-        kwin.ignoreRequests = true;
+    void fallsBackToCountdown_data() {
+        QTest::addColumn<bool>("ignore");
+        QTest::newRow("no confirmation") << true;
+        QTest::newRow("interrupted twice") << false;
+    }
+
+    void fallsBackToCountdown() {
+        QFETCH(bool, ignore);
+        kwin.ignoreRequests = ignore;
+        if (!ignore) kwin.interruptions = 2;
         bool sawCountdown = false;
         QTimer watch;
         connect(&watch, &QTimer::timeout, this, [&] {
@@ -118,8 +175,9 @@ private slots:
             }
         });
         watch.start(20);
-        preview(2);
+        QCOMPARE(preview(2), WallpaperPreview::Outcome::Finished);
         QVERIFY(sawCountdown);
+        if (!ignore) QCOMPARE(kwin.calls, (QList<bool>{true, true}));
         QCOMPARE(wallpaper.restores, 1);
         QVERIFY(editor.isMaximized());
     }

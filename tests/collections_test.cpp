@@ -624,6 +624,8 @@ private slots:
             ++attempts;
             QTRY_COMPARE(desktop.restores, attempts);
             QVERIFY(sawCountdown);
+            QVERIFY(preview->isEnabled());
+            QVERIFY(browser.findChild<QLabel *>("onlineStatus")->text().contains("restored"));
             QVERIFY(browser.isMaximized());
             QVERIFY(!editor.isMinimized());
             QCOMPARE(gallery->currentRow(), 0);
@@ -644,6 +646,33 @@ private slots:
         browser.findChild<QPushButton *>("onlineSave")->click();
         QCOMPARE(SetLibrary(prefs.libraryDirectory).sets().size(), 1);
         QCOMPARE(network.urls.size(), 3);
+    }
+
+    void previewDownloadFailureCanBeRetried() {
+        QTemporaryDir temp;
+        auto prefs = AppSettings::load();
+        prefs.libraryDirectory = temp.path();
+        prefs.previewSeconds = 1;
+        AppSettings::save(prefs);
+        Network network;
+        PreviewDesktop desktop;
+        OnlineDialog browser(nullptr, &network, &desktop);
+        browser.show();
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        auto *preview = browser.findChild<QPushButton *>("onlinePreview");
+        auto *status = browser.findChild<QLabel *>("onlineStatus");
+        QTRY_COMPARE(gallery->count(), 1);
+        gallery->setCurrentRow(0);
+        network.status = 503;
+        preview->click();
+        QTRY_VERIFY(status->text().contains("503"));
+        QVERIFY(preview->isEnabled());
+        QCOMPARE(desktop.restores, 0);
+        network.status = 200;
+        preview->click();
+        QTRY_COMPARE(desktop.restores, 1);
+        QVERIFY(status->text().contains("restored"));
+        QCOMPARE(network.urls.size(), 4);
     }
 
     void browseAndImport_data() {

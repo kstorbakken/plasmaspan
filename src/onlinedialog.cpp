@@ -444,13 +444,10 @@ void OnlineDialog::importSelected(Action action) {
     updateActions();
     status->setText(tr("Downloading %1 %2…").arg(provider->name(), item.id));
     request(item.original, 64 * 1024 * 1024, [this, item, action](const QByteArray &bytes, const QString &error) {
+        if (!error.isEmpty()) status->setText(error);
+        else useDownload(action, item, bytes);
         downloading = false;
         updateActions();
-        if (!error.isEmpty()) {
-            status->setText(error);
-            return;
-        }
-        useDownload(action, item, bytes);
     });
 }
 
@@ -476,6 +473,8 @@ void OnlineDialog::useDownload(Action action, const OnlineWallpaper &item, const
 }
 
 void OnlineDialog::previewImage(const QImage &image) {
+    status->setText(tr("Preparing desktop preview…"));
+    status->repaint();
     QImage rendered;
     QList<ScreenCrop> screens;
     const auto layout = static_cast<BatchLayout>(saveLayout->currentData().toInt());
@@ -484,11 +483,22 @@ void OnlineDialog::previewImage(const QImage &image) {
         status->setText(prepared.message);
         return;
     }
-    status->clear();
     DBusPlasmaApplicator plasma;
     WallpaperPreview desktop(previewApplicator ? *previewApplicator : plasma);
     const auto preferences = AppSettings::load();
-    desktop.showOnDesktop(this, rendered, screens, preferences.previewSeconds, preferences.showDesktopDuringPreview);
+    const auto result = desktop.showOnDesktop(this, rendered, screens, preferences.previewSeconds,
+                                              preferences.showDesktopDuringPreview);
+    switch (result) {
+    case WallpaperPreview::Outcome::Failed:
+        status->setText(tr("Could not start the desktop preview."));
+        break;
+    case WallpaperPreview::Outcome::DesktopDismissed:
+        status->setText(tr("Preview ended early because Plasma left Show Desktop mode."));
+        break;
+    case WallpaperPreview::Outcome::Finished:
+        status->setText(tr("Preview ended. Your previous wallpaper has been restored."));
+        break;
+    }
 }
 
 void OnlineDialog::finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name) {
