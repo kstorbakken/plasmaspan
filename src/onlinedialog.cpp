@@ -19,6 +19,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QNetworkAccessManager>
@@ -81,12 +82,7 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, Plas
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     navigation->addWidget(status, 1);
-    paste = new QPushButton(tr("Paste image"), this);
-    paste->setObjectName("onlinePaste");
-    paste->setShortcut(QKeySequence::Paste);
-    paste->setToolTip(tr("Copy an image in your browser, then paste it here (Ctrl+V)."));
-    connect(paste, &QPushButton::clicked, this, &OnlineDialog::pasteImage);
-    navigation->addWidget(paste);
+    new QShortcut(QKeySequence::Paste, this, this, &OnlineDialog::pasteImage);
     previous = new QPushButton(tr("Previous"), this);
     pageLabel = new QLabel(this);
     next = new QPushButton(tr("Next"), this);
@@ -328,7 +324,6 @@ void OnlineDialog::request(QNetworkRequest request, int limit, std::function<voi
 void OnlineDialog::updateActions() {
     const bool selected = !downloading && gallery->currentItem();
     source->setEnabled(selected && gallery->currentItem()->data(Qt::UserRole).toInt() >= 0);
-    paste->setEnabled(!downloading);
     preview->setEnabled(selected);
     save->setEnabled(selected);
     edit->setEnabled(selected);
@@ -424,6 +419,7 @@ bool OnlineDialog::eventFilter(QObject *object, QEvent *event) {
 }
 
 void OnlineDialog::pasteImage() {
+    if (downloading) return;
     QImage image;
     const auto result = ClipboardImage::read(&image);
     if (!result.success) {

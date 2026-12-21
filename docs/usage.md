@@ -239,8 +239,7 @@ Deleting a set keeps that original. Disabling online browsing leaves saved image
 available offline. Slideshows use local crops and never fetch new images.
 
 After you [copy a full-size image from a browser](#copy-from-a-browser),
-click **Paste image** or press
-**Ctrl+V** in the gallery. The selected **Clipboard** preview is local. You
+press **Ctrl+V** in the gallery. The selected **Clipboard** preview is local. You
 can open it in the editor or save it directly to a collection. Pasting again
 replaces this preview. Changing pages, filters, or searches clears it.
 

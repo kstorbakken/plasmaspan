@@ -31,7 +31,6 @@ private:
     QImage downloaded;
     QImage pasted;
     QString pastedPath;
-    QPushButton *paste;
     QNetworkAccessManager *network;
     PlasmaApplicator *previewApplicator;
     QByteArray previewBytes;
