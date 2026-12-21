@@ -66,12 +66,6 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, Plas
         applyFilters();
     });
     controls->addWidget(reset);
-    auto *reddit = new QPushButton(tr("r/MultiWall ↗"), this);
-    reddit->setToolTip(tr("Open Reddit in your browser. Use Copy Image there, then Paste image here."));
-    connect(reddit, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl("https://www.reddit.com/r/multiwall/"));
-    });
-    controls->addWidget(reddit);
     layout->addLayout(controls);
     layout->addWidget(providers);
     gallery = new OnlineGallery(this);
@@ -493,7 +487,8 @@ void OnlineDialog::previewImage(const QImage &image) {
     status->clear();
     DBusPlasmaApplicator plasma;
     WallpaperPreview desktop(previewApplicator ? *previewApplicator : plasma);
-    desktop.showOnDesktop(this, rendered, screens, AppSettings::load().previewSeconds);
+    const auto preferences = AppSettings::load();
+    desktop.showOnDesktop(this, rendered, screens, preferences.previewSeconds, preferences.showDesktopDuringPreview);
 }
 
 void OnlineDialog::finishImport(bool openEditor, const QString &original, const QImage &image, const QString &name) {

@@ -30,6 +30,7 @@ private:
     QLineEdit *libraryDirectory{};
     QLineEdit *originalsDirectory{};
     QSpinBox *previewSeconds{};
+    QCheckBox *showDesktopDuringPreview{};
     QLineEdit *fileNameTemplate{};
     QComboBox *collisionPolicy{};
     QComboBox *outputFormat{};

@@ -588,5 +588,6 @@ void WallpaperSplitter::previewWallpaper() {
     if (!imageItem) return;
     DBusPlasmaApplicator applicator;
     WallpaperPreview preview(applicator);
-    preview.showOnDesktop(this, imageItem->image(), currentScreenCrops(), preferences.previewSeconds);
+    preview.showOnDesktop(this, imageItem->image(), currentScreenCrops(), preferences.previewSeconds,
+                          preferences.showDesktopDuringPreview);
 }

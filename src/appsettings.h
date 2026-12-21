@@ -17,6 +17,7 @@ struct UserPreferences {
     QString originalsDirectory;
     QString originalsFolder() const;
     int previewSeconds{15};
+    bool showDesktopDuringPreview{false};
     BatchLayout batchLayout{BatchLayout::Centered};
     bool batchToLibrary{false};
     CollisionPolicy batchCollisionPolicy{CollisionPolicy::Revision};

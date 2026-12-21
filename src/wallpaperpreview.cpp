@@ -1,6 +1,8 @@
 #include "wallpaperpreview.h"
+#include <QDBusInterface>
 #include <QDialog>
 #include <QDir>
+#include <QEventLoop>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -8,6 +10,55 @@
 #include <QVBoxLayout>
 #include <QFileInfo>
 #include <QStandardPaths>
+
+namespace {
+// Opening a countdown window would cancel KWin's Show Desktop mode. Wait for
+// the timer or for the user to bring windows back, whichever comes first.
+class DesktopWait final : public QEventLoop {
+    Q_OBJECT
+public:
+    bool run(int seconds) {
+        QDBusInterface kwin("org.kde.KWin", "/KWin", "org.kde.KWin");
+        if (!kwin.isValid()) return false;
+        const auto showing = kwin.property("showingDesktop");
+        if (!showing.isValid()) return false;
+        if (!kwin.connection().connect(kwin.service(), kwin.path(), kwin.interface(),
+                                       "showingDesktopChanged", this, SLOT(desktopChanged(bool)))) return false;
+        QTimer timer;
+        timer.setSingleShot(true);
+        connect(&timer, &QTimer::timeout, this, &QEventLoop::quit);
+        if (!showing.toBool()) {
+            // showDesktop is a no-reply method. Wait briefly for KWin's signal
+            // before falling back to the countdown on unsupported desktops.
+            timer.start(1000);
+            kwin.call(QDBus::NoBlock, "showDesktop", true);
+            exec(QEventLoop::ExcludeUserInputEvents);
+            if (dismissed) return true;
+            if (!confirmed && !kwin.property("showingDesktop").toBool()) {
+                kwin.call(QDBus::NoBlock, "showDesktop", false);
+                return false;
+            }
+        }
+        confirmed = true;
+        timer.start(seconds * 1000);
+        exec(QEventLoop::ExcludeUserInputEvents);
+        if (!showing.toBool() && !dismissed)
+            kwin.call(QDBus::NoBlock, "showDesktop", false);
+        return true;
+    }
+
+private slots:
+    void desktopChanged(bool showing) {
+        if (showing && confirmed) return;
+        confirmed = showing;
+        dismissed = !showing;
+        quit();
+    }
+private:
+    bool confirmed{false};
+    bool dismissed{false};
+};
+}
 
 QString WallpaperPreview::lockPath() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
@@ -93,11 +144,17 @@ OperationResult WallpaperPreview::finish() {
 }
 
 void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens,
-                                     int seconds) {
+                                     int seconds, bool hideAllWindows) {
     const auto started = start(image, screens);
     if (!started.success) {
         QMessageBox::critical(parent, QObject::tr("Wallpaper preview failed"), started.message);
         if (!active()) return;
+    }
+    const bool usedDesktop = started.success && hideAllWindows && DesktopWait().run(seconds);
+    if (usedDesktop) {
+        const auto restored = finish();
+        if (restored.success) return;
+        QMessageBox::critical(parent, QObject::tr("Could not restore wallpaper"), restored.message);
     }
     // Every way of closing the dialog passes through restoration. A failure
     // leaves the dialog and temporary files available for another attempt.
@@ -126,7 +183,10 @@ void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const
         if (--remaining <= 0) dialog.accept();
         else updateLabel();
     });
-    timer.start();
+    if (usedDesktop)
+        label->setText(QObject::tr("The previous wallpaper could not be restored. Click End Preview to retry."));
+    else
+        timer.start();
     // The online browser is a modal child of the editor. Minimize the whole
     // window group so the editor doesn't obscure the wallpaper behind it.
     QWidget *owner = parent->parentWidget() ? parent->parentWidget()->window() : nullptr;
@@ -147,3 +207,5 @@ void WallpaperPreview::showOnDesktop(QWidget *parent, const QImage &image, const
     parent->raise();
     parent->activateWindow();
 }
+
+#include "wallpaperpreview.moc"

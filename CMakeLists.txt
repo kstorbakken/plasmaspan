@@ -136,4 +136,14 @@ if(BUILD_TESTING)
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config/${test_name}")
     endforeach()
     target_link_libraries(splitimage_test PRIVATE Qt6::Qml Qt6::Quick)
+
+    # Keep Show Desktop requests isolated from the user's window manager.
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        qt_add_executable(desktoppreview_test tests/desktoppreview_test.cpp)
+        target_link_libraries(desktoppreview_test PRIVATE wallpaper_splitter_core Qt6::Test)
+        add_test(NAME desktoppreview_test COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:desktoppreview_test>)
+        set_tests_properties(desktoppreview_test PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;WALLPAPER_TEST_PRIVATE_BUS=1")
+    endif()
 endif()

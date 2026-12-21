@@ -28,6 +28,10 @@ vertical dragging instead.
 
 ### Copy from a browser
 
+Two places to look for wide wallpapers are [r/MultiWall](https://www.reddit.com/r/multiwall/)
+and [Ultrawide Wallpapers](https://ultrawidewallpapers.net/). Check the source’s
+usage terms and choose an image that fits your combined screen resolution.
+
 Open the full-size wallpaper in your browser and choose **Copy Image**. In the
 editor, press **Ctrl+V**. This works with online browsing disabled. Copying a
 link or a page address won't download the file. Copying a thumbnail gives you
@@ -79,6 +83,12 @@ The app minimizes while a countdown and **End Preview** button are shown.
 The previous wallpaper returns after **15 seconds** by default, when you end the
 preview, or when you close the preview dialog. Change **Preview duration** in
 <kbd>Settings → General</kbd> (1–300 seconds).
+
+For an unobstructed view, enable **Hide all windows during preview** next to
+the duration. Both the editor and online gallery then use Plasma’s **Show
+Desktop** mode. Windows return when the timer expires. Leave Show Desktop
+to end the preview early. If Show Desktop is unavailable, the usual countdown
+dialog appears.
 
 Preview uses temporary crops and
 does not add a set to the library or write to your export folder. Temporary files
@@ -169,7 +179,7 @@ one copy of its crops.
 
 Membership is saved in `collections.json` in the current library folder. Renaming
 a set or replacing its crops keeps its memberships. To rotate a theme, use
-**Select collection** in the [slideshow dialog](slideshow.md).
+**Change collection** and **Select all** in the [slideshow dialog](slideshow.md).
 
 ## Browse online wallpapers
 
@@ -220,8 +230,8 @@ megapixels) in the [originals folder](#files-and-preferences) for re-cropping.
 Deleting a set keeps that original. Disabling online browsing leaves saved images and sets
 available offline. Slideshows use local crops and never fetch new images.
 
-**r/MultiWall** opens Reddit in your web browser. After you
-[copy a full-size image](#copy-from-a-browser), click **Paste image** or press
+After you [copy a full-size image from a browser](#copy-from-a-browser),
+click **Paste image** or press
 **Ctrl+V** in the gallery. The selected **Clipboard** preview is local. You
 can open it in the editor or save it directly to a collection. Pasting again
 replaces this preview. Changing pages, filters, or searches clears it.

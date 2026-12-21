@@ -181,13 +181,27 @@ private slots:
         filter->setCurrentIndex(filter->findData("Red"));
         QCOMPARE(list->setIds(), QStringList{a});
         QCOMPARE(list->setIds(true), QStringList{a});
+        QVERIFY(Collections(temp.path()).create("Blue", {b}).success);
         Scheduler scheduler;
         SlideshowDialog slides(nullptr, temp.path(), temp.filePath("slides.json"), &scheduler);
-        auto *choose = slides.findChild<QPushButton *>("slideshowSetsCollection");
-        QVERIFY(choose && choose->menu());
-        choose->menu()->actions().first()->trigger();
+        auto *choose = slides.findChild<QComboBox *>("slideshowSetsCollection");
+        auto *lockFilter = slides.findChild<QComboBox *>("slideshowLockScreenSetsCollection");
+        QVERIFY(choose && lockFilter);
         auto *playlist = slides.findChild<WallpaperSetList *>("slideshowSets");
+        choose->setCurrentText("Red");
+        QCOMPARE(lockFilter->currentIndex(), 0);
+        QVERIFY(playlist->setIds(true).isEmpty());
+        auto *all = slides.findChild<QPushButton *>("slideshowSetsSelectAll");
+        all->click();
         QCOMPARE(playlist->setIds(true), QStringList{a});
+        choose->setCurrentText("Blue");
+        QCOMPARE(playlist->setIds(true), QStringList{a});
+        all->click();
+        QCOMPARE(playlist->setIds(true).size(), 2);
+        slides.findChild<QPushButton *>("slideshowSetsClear")->click();
+        QCOMPARE(playlist->setIds(true), QStringList{a});
+        choose->setCurrentIndex(0);
+        QVERIFY(!playlist->topLevelItem(0)->isHidden() && !playlist->topLevelItem(1)->isHidden());
         QVERIFY(slides.findChild<WallpaperSetList *>("slideshowLockScreenSets")->setIds(true).isEmpty());
         library.findChild<QPushButton *>("removeFromCollection")->click();
         QCOMPARE(list->topLevelItemCount(), 0);
@@ -195,6 +209,44 @@ private slots:
         QVERIFY(list->setIds().contains(b));
         QCOMPARE(list->topLevelItemCount(), 2);
         QCOMPARE(playlist->setIds(true), QStringList{a});
+    }
+
+    void filteredPlaybackOrder() {
+        QTemporaryDir temp;
+        const auto a = addSet(temp.path(), Qt::red);
+        const auto b = addSet(temp.path(), Qt::green);
+        const auto c = addSet(temp.path(), Qt::blue);
+        QVERIFY(Collections(temp.path()).create("Ends", {a, c}).success);
+        Scheduler scheduler;
+        const auto file = temp.filePath("slides.json");
+        SlideshowSettings settings;
+        settings.setIds = {a, b, c};
+        Slideshow slideshow(file, temp.path());
+        QVERIFY(slideshow.configure(settings, scheduler).success);
+        SlideshowDialog slides(nullptr, temp.path(), file, &scheduler);
+        auto *playlist = slides.findChild<WallpaperSetList *>("slideshowSets");
+        slides.findChild<QComboBox *>("slideshowSetsCollection")->setCurrentText("Ends");
+        QVERIFY(slides.findChild<QPushButton *>("slideshowNext")->isEnabled());
+        playlist->showPlaybackOrder(settings.setIds);
+        QVERIFY(playlist->topLevelItem(1)->isHidden());
+        playlist->setCurrentItem(playlist->topLevelItem(0));
+        playlist->moveCurrent(1);
+        QCOMPARE(playlist->setIds(), (QStringList{b, c, a}));
+        QVERIFY(playlist->topLevelItem(0)->isHidden());
+        slides.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        QVERIFY(slideshow.load(&settings).success);
+        QCOMPARE(settings.setIds, (QStringList{b, c, a}));
+    }
+
+    void previewWindowPreference() {
+        QVERIFY(!AppSettings::load().showDesktopDuringPreview);
+        SettingsDialog settings(AppSettings::load());
+        settings.findChild<QCheckBox *>("showDesktopDuringPreview")->click();
+        AppSettings::save(settings.preferences());
+        SettingsDialog reopened(AppSettings::load());
+        QVERIFY(reopened.preferences().showDesktopDuringPreview);
+        reopened.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::RestoreDefaults)->click();
+        QVERIFY(!reopened.preferences().showDesktopDuringPreview);
     }
 
     void optionalBrowser() {

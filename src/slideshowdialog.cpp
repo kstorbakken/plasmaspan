@@ -76,35 +76,50 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         items->setDragDropMode(QAbstractItemView::InternalMove);
         items->setDefaultDropAction(Qt::MoveAction);
         items->setIconSize(QSize(90, 50));
+        if (!groups.isEmpty()) {
+            auto *row = new QHBoxLayout;
+            auto *filter = new QComboBox(page);
+            filter->setObjectName(name + "Collection");
+            filter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            filter->setMinimumContentsLength(14);
+            filter->addItem(tr("All sets"));
+            for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+                filter->addItem(it.key(), it.value());
+            auto *label = new QLabel(tr("Change collection:"), page);
+            label->setBuddy(filter);
+            auto *hidden = new QLabel(page);
+            row->addWidget(label);
+            row->addWidget(filter, 1);
+            row->addWidget(hidden);
+            pageLayout->addLayout(row);
+            connect(filter, &QComboBox::currentIndexChanged, items, [items, filter, hidden] {
+                const auto members = filter->currentData().toStringList();
+                const QSet<QString> ids(members.cbegin(), members.cend());
+                int hiddenChecked = 0;
+                for (int i = 0; i < items->topLevelItemCount(); ++i) {
+                    auto *item = items->topLevelItem(i);
+                    const bool hide = filter->currentIndex() != 0 && !ids.contains(WallpaperSetList::setId(item));
+                    item->setHidden(hide);
+                    if (hide && item->checkState(WallpaperSetList::Name) == Qt::Checked) ++hiddenChecked;
+                }
+                if (items->currentItem() && items->currentItem()->isHidden()) items->setCurrentItem(nullptr);
+                items->scrollToTop();
+                hidden->setText(hiddenChecked ? tr("Checked outside view: %1").arg(hiddenChecked) : QString());
+            });
+        }
         pageLayout->addWidget(items);
 
         auto *controls = new QHBoxLayout;
         auto *all = new QPushButton(tr("Select all"), page);
         auto *none = new QPushButton(tr("Clear selection"), page);
+        all->setObjectName(name + "SelectAll");
+        none->setObjectName(name + "Clear");
         auto *up = new QPushButton(tr("Move up"), page);
         auto *down = new QPushButton(tr("Move down"), page);
         up->setObjectName("moveSetUp");
         down->setObjectName("moveSetDown");
         controls->addWidget(all);
         controls->addWidget(none);
-        if (!groups.isEmpty()) {
-            auto *choose = new QPushButton(tr("Select collection"), page);
-            choose->setObjectName(name + "Collection");
-            choose->setToolTip(tr("Replace this selection with the current members of a collection."));
-            auto *menu = new QMenu(choose);
-            choose->setMenu(menu);
-            for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
-                const QSet<QString> ids(it.value().cbegin(), it.value().cend());
-                menu->addAction(QString(it.key()).replace("&", "&&"), items, [items, ids] {
-                    for (int i = 0; i < items->topLevelItemCount(); ++i) {
-                        auto *item = items->topLevelItem(i);
-                        item->setCheckState(WallpaperSetList::Name,
-                            ids.contains(WallpaperSetList::setId(item)) ? Qt::Checked : Qt::Unchecked);
-                    }
-                })->setEnabled(!ids.isEmpty());
-            }
-            controls->addWidget(choose);
-        }
         controls->addStretch();
         controls->addWidget(up);
         controls->addWidget(down);
@@ -112,8 +127,10 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         playlists->addTab(page, title);
 
         const auto select = [items](Qt::CheckState state) {
-            for (int i = 0; i < items->topLevelItemCount(); ++i)
-                items->topLevelItem(i)->setCheckState(WallpaperSetList::Name, state);
+            for (int i = 0; i < items->topLevelItemCount(); ++i) {
+                auto *item = items->topLevelItem(i);
+                if (!item->isHidden()) item->setCheckState(WallpaperSetList::Name, state);
+            }
         };
         connect(all, &QPushButton::clicked, this, [select] { select(Qt::Checked); });
         connect(none, &QPushButton::clicked, this, [select] { select(Qt::Unchecked); });

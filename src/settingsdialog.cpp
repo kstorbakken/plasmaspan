@@ -75,7 +75,14 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     };
     connect(previewSeconds, &QSpinBox::valueChanged, this, updateDurationUnit);
     updateDurationUnit(previewSeconds->value());
-    form->addRow(tr("Preview duration:"), previewSeconds);
+    showDesktopDuringPreview = new QCheckBox(tr("Hide all windows during preview"), this);
+    showDesktopDuringPreview->setObjectName("showDesktopDuringPreview");
+    showDesktopDuringPreview->setToolTip(tr("Use Plasma’s Show Desktop mode. Bring windows back to end the preview early."));
+    auto *previewRow = new QHBoxLayout;
+    previewRow->addWidget(previewSeconds);
+    previewRow->addWidget(showDesktopDuringPreview);
+    previewRow->addStretch();
+    form->addRow(tr("Preview duration:"), previewRow);
     fileNameTemplate = new QLineEdit(this);
     fileNameTemplate->setToolTip(tr("Fields: {source}, {screen}, {number}, {revision}, {digest}"));
     form->addRow(tr("Filename template:"), fileNameTemplate);
@@ -123,6 +130,7 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     libraryDirectory->setText(preferences.libraryDirectory.isEmpty() ? OutputService::defaultManagedRoot() : preferences.libraryDirectory);
     originalsDirectory->setText(preferences.originalsDirectory);
     previewSeconds->setValue(preferences.previewSeconds);
+    showDesktopDuringPreview->setChecked(preferences.showDesktopDuringPreview);
     fileNameTemplate->setText(preferences.fileNameTemplate);
     const int policyIndex = collisionPolicy->findData(
             OutputService::collisionPolicyName(preferences.collisionPolicy));
@@ -147,6 +155,7 @@ UserPreferences SettingsDialog::preferences() const {
     result.originalsDirectory = originalsDirectory->text().trimmed();
     if (!result.originalsDirectory.isEmpty()) result.originalsDirectory = QDir::cleanPath(result.originalsDirectory);
     result.previewSeconds = previewSeconds->value();
+    result.showDesktopDuringPreview = showDesktopDuringPreview->isChecked();
     result.fileNameTemplate = fileNameTemplate->text();
     OutputService::parseCollisionPolicy(collisionPolicy->currentData().toString(),
                                         &result.collisionPolicy);
@@ -200,6 +209,7 @@ void SettingsDialog::resetDefaults() {
     libraryDirectory->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath("wallpaper-splitter/sets"));
     originalsDirectory->clear();
     previewSeconds->setValue(15);
+    showDesktopDuringPreview->setChecked(false);
     fileNameTemplate->setText(QStringLiteral("{source}-{number}"));
     collisionPolicy->setCurrentIndex(collisionPolicy->findData(QStringLiteral("ask")));
     outputFormat->setCurrentIndex(outputFormat->findData(QStringLiteral("automatic")));

@@ -18,7 +18,8 @@ public:
     OperationResult finish();
     bool active() const { return !snapshot.isEmpty(); }
     static QString lockPath();
-    void showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens, int seconds);
+    void showOnDesktop(QWidget *parent, const QImage &image, const QList<ScreenCrop> &screens,
+                       int seconds, bool hideAllWindows);
 private:
     PlasmaApplicator &applicator;
     std::optional<QTemporaryDir> directory;

@@ -57,6 +57,7 @@ UserPreferences AppSettings::load() {
     preferences.libraryDirectory = OutputService::defaultManagedRoot();
     preferences.originalsDirectory = settings.value("folders/originals").toString();
     preferences.previewSeconds = qBound(1, settings.value(QStringLiteral("behavior/previewSeconds"), 15).toInt(), 300);
+    preferences.showDesktopDuringPreview = settings.value("behavior/showDesktopDuringPreview", false).toBool();
     preferences.batchLayout = static_cast<BatchLayout>(qBound(0,
             settings.value(QStringLiteral("batch/layout"), 0).toInt(), 2));
     preferences.batchToLibrary = settings.value(QStringLiteral("batch/toLibrary"), false).toBool();
@@ -93,6 +94,7 @@ void AppSettings::save(const UserPreferences &preferences) {
     settings.setValue(QStringLiteral("folders/library"), preferences.libraryDirectory);
     settings.setValue("folders/originals", preferences.originalsDirectory);
     settings.setValue(QStringLiteral("behavior/previewSeconds"), preferences.previewSeconds);
+    settings.setValue("behavior/showDesktopDuringPreview", preferences.showDesktopDuringPreview);
     settings.setValue(QStringLiteral("batch/layout"), int(preferences.batchLayout));
     settings.setValue(QStringLiteral("batch/toLibrary"), preferences.batchToLibrary);
     settings.setValue(QStringLiteral("batch/collisionPolicy"), OutputService::collisionPolicyName(preferences.batchCollisionPolicy));
