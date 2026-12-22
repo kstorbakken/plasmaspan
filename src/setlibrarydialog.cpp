@@ -6,6 +6,8 @@
 #include "wallpapersetlist.h"
 #include <QBitmap>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QMenu>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -80,7 +82,7 @@ QIcon libraryThumbnail(const WallpaperSet &set, const QSize &size) {
 }
 
 SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
-    : QDialog(parent), library(root) {
+    : QDialog(parent), library(root), collections(root) {
     setWindowTitle(tr("Wallpaper Set Library"));
     resize(850, 580);
     auto *layout = new QVBoxLayout(this);
@@ -88,6 +90,56 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
     layout->addWidget(status);
+    auto *collectionControls = new QHBoxLayout;
+    collectionFilter = new QComboBox(this);
+    collectionFilter->setObjectName("collectionFilter");
+    collectionFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    collectionFilter->setMinimumContentsLength(15);
+    collectionControls->addWidget(collectionFilter, 1);
+    auto *manage = new QPushButton(tr("Manage collections"), this);
+    auto *menu = new QMenu(manage);
+    manage->setMenu(menu);
+    menu->addAction(tr("New collection…"), this, [this] { editCollection(false); });
+    renameCollection = menu->addAction(tr("Rename collection…"), this, [this] { editCollection(true); });
+    deleteCollection = menu->addAction(tr("Delete collection…"), this, [this] {
+        const auto name = collectionFilter->currentData().toString();
+        QMessageBox confirm(QMessageBox::Question, tr("Delete collection"),
+            tr("Delete “%1”? All wallpaper sets and saved playlists will be kept.").arg(name),
+            QMessageBox::Yes | QMessageBox::Cancel, this);
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        confirm.setTextFormat(Qt::PlainText);
+        if (confirm.exec() != QMessageBox::Yes) return;
+        report(collections.remove(name));
+        refresh();
+    });
+    collectionControls->addWidget(manage);
+    addToCollection = new QPushButton(tr("Add to collection"), this);
+    addToCollection->setObjectName("addToCollection");
+    auto *addMenu = new QMenu(addToCollection);
+    addToCollection->setMenu(addMenu);
+    connect(addMenu, &QMenu::aboutToShow, this, [this, addMenu] {
+        addMenu->clear();
+        addMenu->addAction(tr("New collection…"), this, [this] { editCollection(false, actionIds()); });
+        if (!groups.isEmpty()) addMenu->addSeparator();
+        for (const auto &name : groups.keys()) {
+            addMenu->addAction(QString(name).replace("&", "&&"), this, [this, name] {
+                const auto result = collections.addSets(name, actionIds());
+                report(result);
+                refresh();
+                if (result.success) status->setText(tr("Added selection to “%1”.").arg(name));
+            });
+        }
+    });
+    collectionControls->addWidget(addToCollection);
+    removeFromCollection = new QPushButton(tr("Remove from collection"), this);
+    removeFromCollection->setObjectName("removeFromCollection");
+    connect(removeFromCollection, &QPushButton::clicked, this, [this] {
+        report(collections.removeSets(collectionFilter->currentData().toString(), actionIds()));
+        refresh();
+    });
+    collectionControls->addWidget(removeFromCollection);
+    layout->addLayout(collectionControls);
+    connect(collectionFilter, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     auto *selectionControls = new QHBoxLayout;
     selectAllCheckBox = new QCheckBox(tr("Select all"), this);
     selectAllCheckBox->setObjectName("selectAllSets");
@@ -252,6 +304,7 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
             if (result.success) deletedIds.append(ids[i]);
             else failures.append(tr("%1: %2").arg(names.value(i), result.message));
         }
+        report(collections.forgetDeletedSets(deletedIds));
         SystemdSlideshowScheduler scheduler;
         const auto updated = Slideshow().removeSets(deletedIds, scheduler);
         if (!updated.success)
@@ -272,13 +325,44 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     refresh();
 }
 
-void SetLibraryDialog::refresh(const QString &selectedId) {
+void SetLibraryDialog::editCollection(bool rename, const QStringList &ids) {
+    const QString previous = rename ? collectionFilter->currentData().toString() : QString();
+    bool ok = false;
+    const auto name = QInputDialog::getText(this, rename ? tr("Rename collection") : tr("New collection"),
+        tr("Collection name:"), QLineEdit::Normal, previous, &ok).trimmed();
+    if (!ok) return;
+    const auto result = rename ? collections.rename(previous, name) : collections.create(name, ids);
+    if (!result.success) return report(result);
+    refresh({}, name);
+}
+
+void SetLibraryDialog::refreshCollections(const QString &name) {
+    const QSignalBlocker blocker(collectionFilter);
+    collectionFilter->clear();
+    collectionFilter->addItem(tr("All sets"));
+    for (const auto &key : groups.keys()) collectionFilter->addItem(key, key);
+    collectionFilter->setCurrentIndex(qMax(0, collectionFilter->findData(name)));
+    const bool filtered = collectionFilter->currentIndex() > 0;
+    renameCollection->setEnabled(filtered);
+    deleteCollection->setEnabled(filtered);
+    removeFromCollection->setVisible(filtered);
+}
+
+void SetLibraryDialog::refresh(const QString &selectedId, const QString &collection) {
     const QString currentId = selectedId.isEmpty() ? WallpaperSetList::setId(list->currentItem()) : selectedId;
     const QStringList checkedList = checkedIds();
     const QSet<QString> checked(checkedList.cbegin(), checkedList.cend());
     const QSignalBlocker blocker(list);
     list->clear();
+    const auto loaded = collections.load(&groups);
+    refreshCollections(collection.isNull() ? collectionFilter->currentData().toString() : collection);
+    const auto filter = collectionFilter->currentData().toString();
     entries = library.sets();
+    if (!filter.isEmpty()) {
+        const auto &ids = groups.constFind(filter).value();
+        const QSet<QString> members(ids.cbegin(), ids.cend());
+        entries.removeIf([&](const auto &set) { return !members.contains(set.id); });
+    }
     layoutMismatches.clear();
     const auto monitors = MonitorLayout::connectedMonitors();
     const auto monitorPreferences = AppSettings::loadMonitors();
@@ -303,6 +387,9 @@ void SetLibraryDialog::refresh(const QString &selectedId) {
     status->setText(entries.isEmpty()
         ? tr("No wallpaper sets yet. Open an image and choose Save to Library or Apply.")
         : tr("%n saved set(s). Reapply uses the current Plasma activity.", nullptr, entries.size()));
+    if (!loaded.success) status->setText(loaded.message);
+    else if (entries.isEmpty() && !filter.isEmpty())
+        status->setText(tr("This collection is empty. Choose All sets and use Add to collection."));
     if (!entries.isEmpty()) list->setCurrentItem(selected ? selected : list->topLevelItem(0));
     select();
     updateBulkControls();
@@ -333,6 +420,10 @@ void SetLibraryDialog::select() {
         .arg(set.name, m.value("sourcePath").toString(m.value("sourceName").toString()),
              date.isValid() ? date.toLocalTime().toString(Qt::TextDate) : tr("Unknown"),
              m.value("status").toString());
+    QStringList names;
+    for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+        if (it.value().contains(set.id)) names.append(it.key());
+    if (!names.isEmpty()) text += tr("Collections: %1\n").arg(names.join(", "));
     if (!set.problem.isEmpty()) text += '\n' + set.problem + '\n';
     if (!m.value("error").toString().isEmpty()) text += '\n' + m.value("error").toString() + '\n';
     for (int i = 0; i < set.screens.size(); ++i) {
@@ -404,6 +495,8 @@ void SetLibraryDialog::updateBulkControls() {
     lockScreenButton->setEnabled(usable);
     exportButton->setEnabled(usable);
     renameButton->setEnabled(set != nullptr);
+    addToCollection->setEnabled(!ids.isEmpty());
+    removeFromCollection->setEnabled(!ids.isEmpty());
     deleteButton->setEnabled(!ids.isEmpty());
     deleteButton->setText(checked > 0
         ? tr("Delete selected (%1)").arg(checked)

@@ -15,6 +15,7 @@ find_package(Qt6 REQUIRED COMPONENTS
         Core
         DBus
         Gui
+        Network
         Widgets)
 
 qt_standard_project_setup()
@@ -36,6 +37,14 @@ add_library(wallpaper_splitter_core STATIC
         src/appsettings.cpp
         src/settingsdialog.cpp
         src/setlibrary.cpp
+        src/collections.cpp
+        src/onlineprovider.cpp
+        src/galleryproviders.cpp
+        src/wallhaven.cpp
+        src/wallhavenprovider.cpp
+        src/clipboardimage.cpp
+        src/onlinegallery.cpp
+        src/onlinedialog.cpp
         src/setlibrarydialog.cpp
         src/wallpapersetlist.cpp
         src/slideshow.cpp
@@ -49,6 +58,7 @@ target_link_libraries(wallpaper_splitter_core PUBLIC
         Qt6::Core
         Qt6::DBus
         Qt6::Gui
+        Qt6::Network
         Qt6::Widgets
         KF6::ConfigWidgets
         KF6::ConfigCore
@@ -117,14 +127,24 @@ include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test Qml Quick)
 
-    foreach(test_name IN ITEMS splitimage slideshow)
+    foreach(test_name IN ITEMS splitimage slideshow collections)
         qt_add_executable(${test_name}_test tests/${test_name}_test.cpp)
         target_link_libraries(${test_name}_test PRIVATE wallpaper_splitter_core Qt6::Test)
-        # Both suites exercise the real CLI, including targeted test builds.
+        # Keep the application available for targeted test builds.
         add_dependencies(${test_name}_test wallpaper_splitter)
         add_test(NAME ${test_name}_test COMMAND ${test_name}_test)
         set_tests_properties(${test_name}_test PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config/${test_name}")
     endforeach()
     target_link_libraries(splitimage_test PRIVATE Qt6::Qml Qt6::Quick)
+
+    # Keep Show Desktop requests isolated from the user's window manager.
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        qt_add_executable(desktoppreview_test tests/desktoppreview_test.cpp)
+        target_link_libraries(desktoppreview_test PRIVATE wallpaper_splitter_core Qt6::Test)
+        add_test(NAME desktoppreview_test COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:desktoppreview_test>)
+        set_tests_properties(desktoppreview_test PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;WALLPAPER_TEST_PRIVATE_BUS=1")
+    endif()
 endif()

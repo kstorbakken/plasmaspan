@@ -5,7 +5,8 @@
 
 ## Open, adjust, and apply
 
-1. Click **Open** to select an image, or drop one into the window.
+1. Click **Open** to select an image, drop one into the window, or choose
+   **Open → Paste image** (**Ctrl+V**) to use an image from the clipboard.
 2. Adjust the image and monitor overlay using the controls below.
 3. Open **Apply** to save your current crops as a library set.
    - **Apply to Desktop** uses the set on the current Plasma activity.
@@ -24,6 +25,17 @@
 
 Diagonal resizing of the monitor overlay has a known issue; use horizontal or
 vertical dragging instead.
+
+### Copy from a browser
+
+Open the full-size wallpaper in your browser and choose **Copy Image**. In the
+editor, press **Ctrl+V**. This works with online browsing disabled. Copying a
+link or a page address won't download the file. Copying a thumbnail gives you
+only the thumbnail's pixels.
+
+Pasted images can be up to 64 megapixels. The app keeps the image in memory
+until you save a set or apply it. At that point it saves a PNG in the
+[originals folder](#files-and-preferences) so you can adjust the framing later.
 
 ## Fit the image
 
@@ -63,10 +75,16 @@ lists failures and skipped images.
 ## Try it on the desktop
 
 Click <kbd>Preview</kbd> to temporarily apply the current crop to the desktop.
-The editor minimizes while a countdown and **End Preview** button are shown.
+The app minimizes while a countdown and **End Preview** button are shown.
 The previous wallpaper returns after **15 seconds** by default, when you end the
 preview, or when you close the preview dialog. Change **Preview duration** in
 <kbd>Settings → General</kbd> (1–300 seconds).
+
+For an unobstructed view, enable **Hide all windows during preview** next to
+the duration. Both the editor and online gallery then use Plasma’s **Show
+Desktop** mode. Windows return when the timer expires. Leave Show Desktop
+to end the preview early. If Show Desktop is unavailable, the usual countdown
+dialog appears.
 
 Preview uses temporary crops and
 does not add a set to the library or write to your export folder. Temporary files
@@ -140,6 +158,91 @@ To rotate saved sets automatically, see the [slideshow guide](slideshow.md). For
 different pixel densities, height offsets, or bezel gaps, see
 [physical monitor alignment](monitors.md).
 
+## Collections
+
+A set contains the crops for one wallpaper. A collection groups sets by theme.
+For example, a sunset can belong to both **Coastlines** and **Favorites** with
+one copy of its crops.
+
+1. In **Library**, highlight a set or check several. Choose **Add to collection →
+   New collection…** and enter a name. To add more, choose **All sets**, check
+   the wallpapers, and pick the name under **Add to collection**.
+2. Choose a collection in the filter to see its members. **Select all** acts on
+   the visible sets. **Remove from collection** keeps the sets in your library.
+3. Use **Manage collections** to create an empty collection or rename or delete
+   the current one. Deleting a collection keeps all sets and saved playlists.
+   **Delete selected** deletes the actual sets from the library and every collection.
+
+Membership is saved in `collections.json` in the current library folder. Renaming
+a set or replacing its crops keeps its memberships. To rotate a theme, use
+**Change collection** and **Select all** in the [slideshow dialog](slideshow.md).
+
+## Browse online wallpapers
+
+Turn on **Enable online wallpaper browsing** under **Settings → General**,
+then choose **Open → Browse online wallpapers…**. This feature is off by
+default. Choose a **Service**, enter keywords if you like, and press **Search**
+or Enter. The browser remembers your last service and requests results and
+thumbnails from it when you reopen the window. Keywords are cleared when
+you switch services or close the browser.
+
+- **Wallhaven** works without a key. Choose **General**, **Anime**, **People**,
+  or a combination. **SFW only** is the default. Wallhaven’s **Sketchy** rating
+  may include suggestive images. **Automatic** shows the latest uploads or
+  sorts keyword searches by relevance. Choose **Toplist** for a time period.
+  Filter by color, aspect ratio, and minimum or exact resolution. Try
+  **Dual (32:9)** and **At least** **3840 × 1080** for two Full HD displays.
+- **PanoWall** offers photographs for one to four horizontal screens.
+  **Automatic** uses your screen count and suggests a download resolution.
+  Override either setting for a different crop. Search by photo title or
+  filter by season and time of day. No key is needed.
+- **Perfect Hue** requires a free API key. Click **Get a free key**, sign in
+  on the site, then paste the key into **API key** and press Enter. The key
+  stays in memory until you close the browser and is sent only to Perfect Hue’s
+  catalog API. Search titles or filenames, choose a screen format, or sort by
+  date, hue, likes, or downloads.
+- **Wikimedia Commons** opens with **Quality panoramas**. For a wider search,
+  choose **Panoramas category** or **All images**. A blank search under
+  **All images** starts with landscapes. Choose a minimum resolution, file
+  type, and sort order. No key is needed. Check **View source** for the
+  author and license of each file.
+
+Content ratings apply only to Wallhaven. Each service remembers its own filters
+and presets. Filter changes refresh the current search. Choose **Presets →
+Save filters as…** to name a combination. Select a preset to reuse it with the
+current keywords. Saving under an existing name asks before replacing it.
+**Presets → Delete preset** removes a saved combination. **Reset filters** keeps
+your presets and search terms.
+
+The gallery adjusts the preview size and column count when you resize the
+window. Select a thumbnail to see the available actions.
+
+- **View source** opens the wallpaper page in your browser. Check the creator’s
+  terms before sharing or reusing an image.
+- **Preview** temporarily applies the selected wallpaper to your desktop using
+  **Library layout**. This also works for pasted images. The [preview timer](#try-it-on-the-desktop)
+  restores your previous wallpaper, or click **End Preview** to return sooner.
+  Previewing does not save an original or add a library set.
+- **Save to Library** creates a set for your current monitors without changing
+  the desktop. **Library layout** controls how downloads and pasted images are
+  framed. **Fill panorama** (the default) fills the layout proportionally.
+  **Centered largest fit** takes the largest centered crop at the original
+  resolution. **Stretch across screens** fits the whole image and may change its
+  proportions. The browser remembers this choice separately from **Split folder**.
+  Choose a collection or click **New…** before saving to add the set to a theme.
+- **Open in Editor** downloads the image for manual framing. Save it with
+  **Apply → Save to Library**, then assign collections in the Library.
+
+**Save to Library** and **Open in Editor** keep the original JPEG or PNG (up to 64 MiB and 64
+megapixels) in the [originals folder](#files-and-preferences) for re-cropping.
+Deleting a set keeps that original. Disabling online browsing leaves saved images and sets
+available offline. Slideshows use local crops and never fetch new images.
+
+After you [copy a full-size image from a browser](#copy-from-a-browser),
+press **Ctrl+V** in the gallery. The selected **Clipboard** preview is local. You
+can open it in the editor or save it directly to a collection. Pasting again
+replaces this preview. Changing pages, filters, or searches clears it.
+
 ## Files and preferences
 
 Preferences follow the XDG base-directory convention and are stored in
@@ -147,6 +250,12 @@ Preferences follow the XDG base-directory convention and are stored in
 versions are migrated automatically. Managed wallpaper sets created by
 the **Apply** menu or a library batch are stored in
 `~/.local/share/wallpaper-splitter/sets` by default, or in your configured library folder.
+
+Use **Settings → General → Downloads and pasted images** to choose where new downloads
+and pasted images are saved. Select a folder with **Browse** or enter its full
+path. Clear the field to use the `originals` subfolder of the current library.
+Changing this setting leaves existing originals and their saved paths in place.
+Library crops and exports still use their own folders.
 
 Exports belong to you. Applied crops and their JSON manifest are kept in the
 library so Plasma can keep referencing them after the app closes. Applying a set

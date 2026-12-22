@@ -31,7 +31,8 @@ QWidget *directoryRow(QLineEdit **editor, QWidget *parent) {
     layout->addWidget(browse);
     QObject::connect(browse, &QPushButton::clicked, container, [editor, container] {
         const QString selected = QFileDialog::getExistingDirectory(
-                container, QObject::tr("Select folder"), (*editor)->text(),
+                container, QObject::tr("Select folder"),
+                (*editor)->text().isEmpty() ? (*editor)->placeholderText() : (*editor)->text(),
                 QFileDialog::ShowDirsOnly);
         if (!selected.isEmpty()) (*editor)->setText(selected);
     });
@@ -57,11 +58,31 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     form->addRow(tr("Library folder:"), directoryRow(&libraryDirectory, this));
     libraryDirectory->setObjectName(QStringLiteral("libraryDirectory"));
     libraryDirectory->setToolTip(tr("Switches libraries. Existing sets stay in their current folder; select it again to access them."));
+    auto *originalsField = directoryRow(&originalsDirectory, this);
+    form->addRow(tr("Downloads and pasted images:"), originalsField);
+    originalsDirectory->setObjectName("originalsDirectory");
+    originalsDirectory->setClearButtonEnabled(true);
+    originalsDirectory->setToolTip(tr("Leave blank to use the library’s originals folder. Existing files stay where they are."));
+    form->labelForField(originalsField)->setToolTip(originalsDirectory->toolTip());
+    connect(libraryDirectory, &QLineEdit::textChanged, this, [this](const QString &folder) {
+        originalsDirectory->setPlaceholderText(QDir(folder.trimmed()).filePath("originals"));
+    });
     previewSeconds = new QSpinBox(this);
     previewSeconds->setObjectName(QStringLiteral("previewSeconds"));
     previewSeconds->setRange(1, 300);
-    previewSeconds->setSuffix(tr(" seconds"));
-    form->addRow(tr("Preview duration:"), previewSeconds);
+    const auto updateDurationUnit = [this](int seconds) {
+        previewSeconds->setSuffix(seconds == 1 ? tr(" second") : tr(" seconds"));
+    };
+    connect(previewSeconds, &QSpinBox::valueChanged, this, updateDurationUnit);
+    updateDurationUnit(previewSeconds->value());
+    showDesktopDuringPreview = new QCheckBox(tr("Hide all windows during preview"), this);
+    showDesktopDuringPreview->setObjectName("showDesktopDuringPreview");
+    showDesktopDuringPreview->setToolTip(tr("Use Plasma’s Show Desktop mode. Bring windows back to end the preview early."));
+    auto *previewRow = new QHBoxLayout;
+    previewRow->addWidget(previewSeconds);
+    previewRow->addWidget(showDesktopDuringPreview);
+    previewRow->addStretch();
+    form->addRow(tr("Preview duration:"), previewRow);
     fileNameTemplate = new QLineEdit(this);
     fileNameTemplate->setToolTip(tr("Fields: {source}, {screen}, {number}, {revision}, {digest}"));
     form->addRow(tr("Filename template:"), fileNameTemplate);
@@ -91,6 +112,10 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     closeAfterApply->setObjectName(QStringLiteral("closeAfterApply"));
     closeAfterApply->setChecked(preferences.closeAfterApply);
     layout->addWidget(closeAfterApply);
+    onlineWallpapers = new QCheckBox(tr("Enable online wallpaper browsing"), this);
+    onlineWallpapers->setObjectName("onlineWallpapers");
+    onlineWallpapers->setChecked(preferences.onlineWallpapers);
+    layout->addWidget(onlineWallpapers);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
                                         | QDialogButtonBox::RestoreDefaults, this);
@@ -103,7 +128,9 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     inputDirectory->setText(preferences.inputDirectory);
     exportDirectory->setText(preferences.exportDirectory);
     libraryDirectory->setText(preferences.libraryDirectory.isEmpty() ? OutputService::defaultManagedRoot() : preferences.libraryDirectory);
+    originalsDirectory->setText(preferences.originalsDirectory);
     previewSeconds->setValue(preferences.previewSeconds);
+    showDesktopDuringPreview->setChecked(preferences.showDesktopDuringPreview);
     fileNameTemplate->setText(preferences.fileNameTemplate);
     const int policyIndex = collisionPolicy->findData(
             OutputService::collisionPolicyName(preferences.collisionPolicy));
@@ -121,10 +148,14 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
 UserPreferences SettingsDialog::preferences() const {
     UserPreferences result = initialPreferences;
     result.closeAfterApply = closeAfterApply->isChecked();
+    result.onlineWallpapers = onlineWallpapers->isChecked();
     result.inputDirectory = inputDirectory->text().trimmed();
     result.exportDirectory = exportDirectory->text().trimmed();
     result.libraryDirectory = QDir::cleanPath(libraryDirectory->text().trimmed());
+    result.originalsDirectory = originalsDirectory->text().trimmed();
+    if (!result.originalsDirectory.isEmpty()) result.originalsDirectory = QDir::cleanPath(result.originalsDirectory);
     result.previewSeconds = previewSeconds->value();
+    result.showDesktopDuringPreview = showDesktopDuringPreview->isChecked();
     result.fileNameTemplate = fileNameTemplate->text();
     OutputService::parseCollisionPolicy(collisionPolicy->currentData().toString(),
                                         &result.collisionPolicy);
@@ -157,16 +188,28 @@ void SettingsDialog::accept() {
         QMessageBox::warning(this, tr("Invalid library folder"), tr("The library folder is not writable."));
         return;
     }
+    if (!values.originalsDirectory.isEmpty()) {
+        const auto ready = OutputService::ensureOriginalsFolder(values.originalsDirectory);
+        QTemporaryFile writeTest(QDir(values.originalsDirectory).filePath(".write-test-XXXXXX"));
+        if (!ready.success || !writeTest.open()) {
+            QMessageBox::warning(this, tr("Invalid originals folder"),
+                ready.success ? tr("The originals folder is not writable.") : ready.message);
+            return;
+        }
+    }
     QDialog::accept();
 }
 
 void SettingsDialog::resetDefaults() {
     initialPreferences = UserPreferences{};
     closeAfterApply->setChecked(true);
+    onlineWallpapers->setChecked(false);
     inputDirectory->setText(picturesDirectory());
     exportDirectory->setText(picturesDirectory());
     libraryDirectory->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath("wallpaper-splitter/sets"));
+    originalsDirectory->clear();
     previewSeconds->setValue(15);
+    showDesktopDuringPreview->setChecked(false);
     fileNameTemplate->setText(QStringLiteral("{source}-{number}"));
     collisionPolicy->setCurrentIndex(collisionPolicy->findData(QStringLiteral("ask")));
     outputFormat->setCurrentIndex(outputFormat->findData(QStringLiteral("automatic")));

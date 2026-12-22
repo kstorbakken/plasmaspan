@@ -6,8 +6,8 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QProgressDialog>
-#include <QTimer>
 #include "batchsplitter.h"
+#include "clipboardimage.h"
 #include "wallpaperpreview.h"
 #include <QFileDialog>
 #include <QGraphicsScene>
@@ -25,6 +25,7 @@
 #include "settingsdialog.h"
 #include "setlibrarydialog.h"
 #include "monitorsdialog.h"
+#include "onlinedialog.h"
 #include "ui_wallpapersplitter.h"
 
 WallpaperSplitter::WallpaperSplitter(QWidget *parent)
@@ -42,7 +43,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
 
     auto *scene = new QGraphicsScene(this);
     ui->graphicsView->setScene(scene);
-    auto *text = scene->addText(tr("Drop an image here"));
+    auto *text = scene->addText(tr("Drop an image here or press Ctrl+V to paste"));
     text->setFlag(QGraphicsItem::ItemIgnoresTransformations, true);
     const QRectF rect = text->boundingRect();
     text->setTransformOriginPoint(rect.center());
@@ -55,8 +56,32 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
                                                style()->standardIcon(QStyle::SP_FileDialogDetailedView)));
     auto *openMenu = new QMenu(openButton);
     openMenu->addAction(tr("Open image…"), this, &WallpaperSplitter::selectImage);
+    auto *paste = openMenu->addAction(tr("Paste image"), this, [this] {
+        QImage image;
+        const auto result = ClipboardImage::read(&image);
+        if (!result.success) {
+            QMessageBox::warning(this, tr("Could not paste image"), result.message);
+            return;
+        }
+        addImage(image);
+        pendingClipboard = image;
+    });
+    paste->setObjectName("pasteImage");
+    paste->setShortcuts(QKeySequence::Paste);
+    addAction(paste);
     auto *folderAction = openMenu->addAction(tr("Split folder…"), this, &WallpaperSplitter::splitFolder);
     folderAction->setObjectName(QStringLiteral("splitFolderAction"));
+    browseOnline = openMenu->addAction(tr("Browse online wallpapers…"), this, [this] {
+        if (!preferences.onlineWallpapers) return;
+        OnlineDialog dialog(this);
+        if (dialog.exec() != QDialog::Accepted) return;
+        imageFile = QFileInfo(dialog.downloadedPath());
+        originalImageSize = dialog.downloadedImage().size();
+        displayImage(dialog.downloadedImage());
+        if (dialog.downloadedPath().isEmpty()) pendingClipboard = dialog.downloadedImage();
+    });
+    browseOnline->setObjectName("browseOnline");
+    browseOnline->setVisible(preferences.onlineWallpapers);
     openButton->setMenu(openMenu);
     auto *applyButton = ui->applyButton;
     auto *exportButton = ui->exportButton;
@@ -143,6 +168,7 @@ void WallpaperSplitter::selectImage() {
 }
 
 void WallpaperSplitter::displayImage(const QImage &image) {
+    pendingClipboard = {};
     saveUpdateButton->hide();
     replacementSet.reset();
     ui->graphicsView->scene()->clear();
@@ -258,8 +284,23 @@ void WallpaperSplitter::exportWallpapers() {
     AppSettings::save(preferences);
 }
 
+OperationResult WallpaperSplitter::saveClipboardOriginal() {
+    if (pendingClipboard.isNull()) return OperationResult::ok();
+    const auto saved = ClipboardImage::save(preferences.originalsFolder(), pendingClipboard);
+    if (saved.success) {
+        imageFile = QFileInfo(saved.paths.first());
+        pendingClipboard = {};
+    }
+    return saved;
+}
+
 void WallpaperSplitter::applyDesktopWallpaper() {
     if (!imageItem) return;
+    const auto original = saveClipboardOriginal();
+    if (!original.success) {
+        showOperationError(original);
+        return;
+    }
     DBusPlasmaApplicator applicator;
     const OperationResult result = OutputService::applyManaged(
             imageItem->image(), originalImageSize, currentScreenCrops(), sourceName(),
@@ -294,7 +335,9 @@ void WallpaperSplitter::applyLockScreenWallpaper() {
         tr("This set will span your displays the next time you lock your screen."));
 }
 
-OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) const {
+OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) {
+    const auto original = saveClipboardOriginal();
+    if (!original.success) return original;
     const QImage image = imageItem ? imageItem->image() : QImage();
     return OutputService::saveManaged(image, originalImageSize, currentScreenCrops(),
         sourceName(), imageFile.isFile() ? imageFile.absoluteFilePath() : QString(), root,
@@ -330,6 +373,7 @@ void WallpaperSplitter::showSettings() {
     SettingsDialog dialog(preferences, this);
     if (dialog.exec() != QDialog::Accepted) return;
     preferences = dialog.preferences();
+    browseOnline->setVisible(preferences.onlineWallpapers);
     AppSettings::save(preferences);
 }
 
@@ -544,48 +588,6 @@ void WallpaperSplitter::previewWallpaper() {
     if (!imageItem) return;
     DBusPlasmaApplicator applicator;
     WallpaperPreview preview(applicator);
-    const auto started = preview.start(imageItem->image(), currentScreenCrops());
-    if (!started.success) {
-        showOperationError(started);
-        if (!preview.active()) return;
-    }
-    // Every way of closing the dialog passes through restoration. A failure
-    // leaves the dialog and temporary files available for another attempt.
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Wallpaper preview"));
-    dialog.setWindowFlag(Qt::WindowStaysOnTopHint);
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->setSizeConstraint(QLayout::SetFixedSize);
-    auto *label = new QLabel(&dialog);
-    label->setWordWrap(true);
-    label->setMinimumWidth(label->fontMetrics().averageCharWidth() * 48);
-    layout->addWidget(label);
-    auto *end = new QPushButton(tr("End Preview"), &dialog);
-    end->setObjectName(QStringLiteral("endPreviewButton"));
-    layout->addWidget(end);
-    int remaining = preferences.previewSeconds;
-    const auto updateLabel = [&] { label->setText(tr("Your previous wallpaper will return in %1 seconds.").arg(remaining)); };
-    updateLabel();
-    QTimer timer;
-    timer.setInterval(1000);
-    connect(end, &QPushButton::clicked, &dialog, &QDialog::accept);
-    connect(&timer, &QTimer::timeout, &dialog, [&] {
-        if (--remaining <= 0) dialog.accept();
-        else updateLabel();
-    });
-    timer.start();
-    const bool wasMaximized = isMaximized();
-    showMinimized();
-    for (;;) {
-        dialog.exec();
-        timer.stop();
-        const auto restored = preview.finish();
-        if (restored.success) break;
-        showOperationError(restored);
-        label->setText(tr("The previous wallpaper could not be restored. Click End Preview to retry."));
-    }
-    if (wasMaximized) showMaximized();
-    else showNormal();
-    raise();
-    activateWindow();
+    preview.showOnDesktop(this, imageItem->image(), currentScreenCrops(), preferences.previewSeconds,
+                          preferences.showDesktopDuringPreview);
 }

@@ -1,5 +1,6 @@
 #include "appsettings.h"
 
+#include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -41,15 +42,22 @@ void migrateLegacySettings(QSettings &settings) {
 }
 }
 
+QString UserPreferences::originalsFolder() const {
+    return originalsDirectory.isEmpty() ? QDir(libraryDirectory).filePath("originals") : originalsDirectory;
+}
+
 UserPreferences AppSettings::load() {
     QSettings settings = userSettings();
     migrateLegacySettings(settings);
     UserPreferences preferences;
     preferences.closeAfterApply = settings.value(QStringLiteral("behavior/closeAfterApply"), true).toBool();
+    preferences.onlineWallpapers = settings.value(QStringLiteral("behavior/onlineWallpapers"), false).toBool();
     preferences.inputDirectory = settings.value(QStringLiteral("folders/input"), picturesDirectory()).toString();
     preferences.exportDirectory = settings.value(QStringLiteral("folders/export"), picturesDirectory()).toString();
     preferences.libraryDirectory = OutputService::defaultManagedRoot();
+    preferences.originalsDirectory = settings.value("folders/originals").toString();
     preferences.previewSeconds = qBound(1, settings.value(QStringLiteral("behavior/previewSeconds"), 15).toInt(), 300);
+    preferences.showDesktopDuringPreview = settings.value("behavior/showDesktopDuringPreview", false).toBool();
     preferences.batchLayout = static_cast<BatchLayout>(qBound(0,
             settings.value(QStringLiteral("batch/layout"), 0).toInt(), 2));
     preferences.batchToLibrary = settings.value(QStringLiteral("batch/toLibrary"), false).toBool();
@@ -80,10 +88,13 @@ void AppSettings::save(const UserPreferences &preferences) {
     QSettings settings = userSettings();
     migrateLegacySettings(settings);
     settings.setValue(QStringLiteral("behavior/closeAfterApply"), preferences.closeAfterApply);
+    settings.setValue(QStringLiteral("behavior/onlineWallpapers"), preferences.onlineWallpapers);
     settings.setValue(QStringLiteral("folders/input"), preferences.inputDirectory);
     settings.setValue(QStringLiteral("folders/export"), preferences.exportDirectory);
     settings.setValue(QStringLiteral("folders/library"), preferences.libraryDirectory);
+    settings.setValue("folders/originals", preferences.originalsDirectory);
     settings.setValue(QStringLiteral("behavior/previewSeconds"), preferences.previewSeconds);
+    settings.setValue("behavior/showDesktopDuringPreview", preferences.showDesktopDuringPreview);
     settings.setValue(QStringLiteral("batch/layout"), int(preferences.batchLayout));
     settings.setValue(QStringLiteral("batch/toLibrary"), preferences.batchToLibrary);
     settings.setValue(QStringLiteral("batch/collisionPolicy"), OutputService::collisionPolicyName(preferences.batchCollisionPolicy));
@@ -102,6 +113,40 @@ void AppSettings::reset() {
     settings.remove(QStringLiteral("output"));
     settings.remove(QStringLiteral("behavior"));
     settings.remove(QStringLiteral("batch"));
+    settings.remove(QStringLiteral("online"));
+}
+
+QString AppSettings::onlineService() {
+    return userSettings().value("online/service", "wallhaven").toString();
+}
+
+void AppSettings::saveOnlineService(const QString &service) {
+    userSettings().setValue("online/service", service);
+}
+
+BatchLayout AppSettings::onlineLayout() {
+    bool valid = false;
+    const auto value = userSettings().value("online/saveLayout").toInt(&valid);
+    if (valid && (value == int(BatchLayout::Centered) || value == int(BatchLayout::Stretch)))
+        return static_cast<BatchLayout>(value);
+    return BatchLayout::Panorama;
+}
+
+void AppSettings::saveOnlineLayout(BatchLayout layout) {
+    userSettings().setValue("online/saveLayout", int(layout));
+}
+
+OnlinePreferences AppSettings::loadOnline(const QString &service) {
+    QSettings settings = userSettings();
+    settings.beginGroup("online/" + service);
+    return {settings.value("filters").toMap(), settings.value("presets").toMap()};
+}
+
+void AppSettings::saveOnline(const QString &service, const OnlinePreferences &preferences) {
+    QSettings settings = userSettings();
+    settings.beginGroup("online/" + service);
+    settings.setValue("filters", preferences.filters);
+    settings.setValue("presets", preferences.presets);
 }
 
 namespace {

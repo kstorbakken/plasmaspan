@@ -81,6 +81,10 @@ void WallpaperSetList::refreshSort() {
 
 void WallpaperSetList::showPlaybackOrder(const QStringList &ids) {
     auto *current = currentItem();
+    // Taking the rows out of the tree discards their visibility state.
+    QList<QTreeWidgetItem *> hidden;
+    for (int i = 0; i < topLevelItemCount(); ++i)
+        if (topLevelItem(i)->isHidden()) hidden.append(topLevelItem(i));
     QHash<QString, qsizetype> positions;
     for (qsizetype i = 0; i < ids.size(); ++i) positions.insert(ids.at(i), i);
     auto items = invisibleRootItem()->takeChildren();
@@ -88,15 +92,20 @@ void WallpaperSetList::showPlaybackOrder(const QStringList &ids) {
         return positions.value(setId(left), ids.size()) < positions.value(setId(right), ids.size());
     });
     addTopLevelItems(items);
+    for (auto *item : hidden) item->setHidden(true);
     if (current) setCurrentItem(current);
     header()->setSortIndicatorShown(false);
 }
 
 void WallpaperSetList::moveCurrent(int offset) {
     const int row = indexOfTopLevelItem(currentItem());
-    if (row < 0 || row + offset < 0 || row + offset >= topLevelItemCount()) return;
+    if (row < 0 || currentItem()->isHidden() || !offset) return;
+    int target = row + offset;
+    while (target >= 0 && target < topLevelItemCount() && topLevelItem(target)->isHidden())
+        target += offset;
+    if (target < 0 || target >= topLevelItemCount()) return;
     auto *item = takeTopLevelItem(row);
-    insertTopLevelItem(row + offset, item);
+    insertTopLevelItem(target, item);
     setCurrentItem(item);
     header()->setSortIndicatorShown(false);
     emit orderEdited();

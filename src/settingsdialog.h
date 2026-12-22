@@ -24,10 +24,13 @@ private slots:
 private:
     UserPreferences initialPreferences;
     QCheckBox *closeAfterApply{};
+    QCheckBox *onlineWallpapers{};
     QLineEdit *inputDirectory{};
     QLineEdit *exportDirectory{};
     QLineEdit *libraryDirectory{};
+    QLineEdit *originalsDirectory{};
     QSpinBox *previewSeconds{};
+    QCheckBox *showDesktopDuringPreview{};
     QLineEdit *fileNameTemplate{};
     QComboBox *collisionPolicy{};
     QComboBox *outputFormat{};

@@ -26,7 +26,7 @@ that check against the AppImage and verify its WebP and Wayland shell plugins.
 These checks do not replace integration testing in a real Plasma session.
 
 Application sources compile into one internal static library shared by the GUI,
-CLI, and regression suites. Building either test target also builds the CLI that
+CLI, and regression suites. Building any test target also builds the CLI that
 its tests execute. Only the application and desktop metadata are installed.
 
 ## Build from source
@@ -117,7 +117,7 @@ entry in `devcontainer.json`, and install that distribution's equivalents of:
 
 - a C++20 compiler and standard build tools;
 - CMake and Ninja;
-- Qt 6 Core, D-Bus, GUI, Widgets, Test, and Qml development files;
+- Qt 6 Core, D-Bus, GUI, Network, Widgets, Test, and Qml development files;
 - KDE Frameworks 6 ConfigWidgets and Extra CMake Modules.
 
 Keep the CMake build and test commands the same. Release packages are assembled
