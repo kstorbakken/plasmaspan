@@ -1,6 +1,6 @@
 # Metadata for the pacman archive assembled by the shared release workflow.
 pkgname=plasmaspan
-pkgver=1.7.0
+pkgver=1.8.0
 pkgrel=1
 conflicts=('wallpaper_splitter')
 replaces=('wallpaper_splitter')
