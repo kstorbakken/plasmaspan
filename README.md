@@ -8,7 +8,7 @@ PlasmaSpan fits one image across your monitors, crops it to match each screen,
 and applies the pieces together. You can also export the crops for your own use.
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="The editor showing a rocky coastline across three monitor outlines, with the Apply dropdown in the footer." width="601">
+  <img src="assets/screenshot.png" alt="The editor showing a rocky coastline across three monitor outlines, with the Apply dropdown in the footer." width="604">
 </p>
 
 ## What you can do

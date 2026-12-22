@@ -56,6 +56,20 @@
     </screenshots>
     
     <releases>
+        <release version="1.8.0" date="2026-12-22">
+            <url type="details">https://github.com/kstorbakken/plasmaspan/releases/tag/v1.8.0</url>
+            <description>
+                <p>Wallpaper Splitter is now PlasmaSpan. This release adds collections, optional online wallpaper browsing, and a new three-screen icon.</p>
+                <ul>
+                    <li>Organize saved wallpapers into named collections and filter desktop and lock-screen playlists by collection.</li>
+                    <li>Enable online browsing in Settings to search Wallhaven, PanoWall, Perfect Hue, and Wikimedia Commons. Save filter presets for each source.</li>
+                    <li>Preview wallpapers on your desktop before saving them, open them in the editor, or add them directly to a collection.</li>
+                    <li>Paste images with Ctrl+V in the editor or gallery and choose where downloaded and pasted originals are stored.</li>
+                </ul>
+                <p>The command is now plasmaspan. The app uses new settings and library folders, a new lock-screen plugin, and new slideshow units. It leaves existing Wallpaper Splitter data in place.</p>
+            </description>
+        </release>
+
         <release version="1.7.0" date="2026-12-08">
             <url type="details">https://github.com/kstorbakken/plasmaspan/releases/tag/v1.7.0</url>
             <description>
