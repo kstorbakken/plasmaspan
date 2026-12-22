@@ -1,5 +1,5 @@
-#ifndef WALLPAPER_SPLITTER_MONITORSDIALOG_H
-#define WALLPAPER_SPLITTER_MONITORSDIALOG_H
+#ifndef PLASMASPAN_MONITORSDIALOG_H
+#define PLASMASPAN_MONITORSDIALOG_H
 #include <QDialog>
 #include <QBrush>
 #include "monitorlayout.h"

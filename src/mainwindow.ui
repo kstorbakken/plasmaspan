@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <ui version="4.0">
- <class>WallpaperSplitter</class>
- <widget class="QDialog" name="WallpaperSplitter">
+ <class>MainWindow</class>
+ <widget class="QDialog" name="MainWindow">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -11,11 +11,11 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Wallpaper Splitter</string>
+   <string>PlasmaSpan</string>
   </property>
   <property name="windowIcon">
-   <iconset theme="io.github.kstorbakken.wallpaper_splitter" resource="../assets/resources.qrc">
-    <normaloff>:/images/icon</normaloff>:/images/icon</iconset>
+   <iconset theme="io.github.kstorbakken.plasmaspan">
+    <normaloff>:/images/icon.svg</normaloff>:/images/icon.svg</iconset>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
@@ -86,8 +86,6 @@
  <tabstops>
   <tabstop>graphicsView</tabstop>
  </tabstops>
- <resources>
-  <include location="../assets/resources.qrc" />
- </resources>
+ <resources />
  <connections />
 </ui>

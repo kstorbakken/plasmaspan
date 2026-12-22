@@ -294,7 +294,7 @@ void OnlineDialog::cancelRequests() {
 }
 
 void OnlineDialog::request(QNetworkRequest request, int limit, std::function<void(QByteArray, QString)> done) {
-    request.setRawHeader("User-Agent", "WallpaperSplitter (+https://github.com/kstorbakken/wallpaper_splitter)");
+    request.setRawHeader("User-Agent", "PlasmaSpan (+https://github.com/kstorbakken/plasmaspan)");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setTransferTimeout(30000);
     auto *reply = network->get(request);

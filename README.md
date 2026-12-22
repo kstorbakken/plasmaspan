@@ -1,13 +1,14 @@
-# Wallpaper Splitter
+# <img src="assets/icon.svg" width="40" height="40" align="absmiddle" alt=""> PlasmaSpan
 
-[![CI](https://github.com/kstorbakken/wallpaper_splitter/actions/workflows/ci.yml/badge.svg)](https://github.com/kstorbakken/wallpaper_splitter/actions/workflows/ci.yml)
+[![CI](https://github.com/kstorbakken/plasmaspan/actions/workflows/ci.yml/badge.svg)](https://github.com/kstorbakken/plasmaspan/actions/workflows/ci.yml)
 
-Span one wallpaper across your monitors on **KDE Plasma 6 on Wayland**.
-Wallpaper Splitter fits an image to your screen layout, cuts it into per-monitor
-crops, and applies them together. You can also export the crops for your own use.
+**Multi-monitor wallpaper manager for KDE Plasma 6 on Wayland**
+
+PlasmaSpan fits one image across your monitors, crops it to match each screen,
+and applies the pieces together. You can also export the crops for your own use.
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="Wallpaper Splitter editor showing a rocky coastline across three monitor outlines, with the Apply dropdown in the footer." width="601">
+  <img src="assets/screenshot.png" alt="The editor showing a rocky coastline across three monitor outlines, with the Apply dropdown in the footer." width="601">
 </p>
 
 ## What you can do
@@ -26,12 +27,12 @@ Supports still images, including JPEG, PNG, and WebP.
 
 ## Installation
 
-Download a package from the [latest release](https://github.com/kstorbakken/wallpaper_splitter/releases/latest).
+Download a package from the [latest release](https://github.com/kstorbakken/plasmaspan/releases/latest).
 Prebuilt packages target **x86-64** Linux systems with Plasma 6 on Wayland.
 
 | System | Install option |
 | --- | --- |
-| Arch Linux | [AUR](https://aur.archlinux.org/packages/wallpaper_splitter): `yay -S wallpaper_splitter`, or a prebuilt `.pkg.tar.zst` |
+| Arch Linux | Prebuilt `.pkg.tar.zst` |
 | Debian 13 / compatible Ubuntu-based systems | `.deb` |
 | Fedora | `.rpm` |
 | Other compatible distributions | `.AppImage` (Ubuntu 24.04-based build) |
@@ -42,7 +43,7 @@ AppImage setup, and updates. To build from source, use the
 
 ## Quick start
 
-1. Launch **Wallpaper Splitter** and click **Open**, or drop an image into the window.
+1. Launch **PlasmaSpan** and click **Open**, or drop an image into the window.
 2. Use **Fill panorama** in the preview’s upper-right corner to fill the monitor
    layout while preserving proportions. Drag the image’s corner handles to resize
    it manually; hold **Shift** to preserve its aspect ratio.

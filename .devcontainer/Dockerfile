@@ -21,6 +21,7 @@ RUN pacman --sync --refresh --sysupgrade --noconfirm \
         qt6-base \
         qt6-declarative \
         qt6-imageformats \
+        qt6-svg \
         qt6-wayland \
         sudo \
         which \

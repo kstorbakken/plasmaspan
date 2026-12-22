@@ -25,7 +25,7 @@
 namespace {
 const auto lockScreenConfigName = QStringLiteral("kscreenlockerrc");
 const auto imageWallpaperPlugin = QStringLiteral("org.kde.image");
-const auto splitWallpaperPlugin = QStringLiteral("io.github.kstorbakken.wallpaper_splitter.lockscreen");
+const auto splitWallpaperPlugin = QStringLiteral("io.github.kstorbakken.plasmaspan.lockscreen");
 
 OperationResult failure(const QString &message) {
     return OperationResult::failure(OperationError::FileSystem, message);
@@ -340,7 +340,7 @@ OperationResult SetLibrary::applyLockScreen(const QString &id, const QList<Monit
     auto greeter = config.group("Greeter");
     auto wallpaper = greeter.group("Wallpaper").group(splitWallpaperPlugin).group("General");
     const QString statePath = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-        .filePath("wallpaper-splitter/lockscreen.ini");
+        .filePath("plasmaspan/lockscreen.ini");
     const QString stateUrl = QUrl::fromLocalFile(statePath).toString(QUrl::FullyEncoded);
     const bool configured = greeter.readEntry("WallpaperPlugin", QString()) == splitWallpaperPlugin
         && wallpaper.readEntry("LiveState", QString()) == stateUrl;

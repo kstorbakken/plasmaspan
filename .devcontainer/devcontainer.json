@@ -1,5 +1,5 @@
 {
-    "name": "Wallpaper Splitter (Arch Linux / Qt 6 / KF 6)",
+    "name": "PlasmaSpan (Arch Linux / Qt 6 / KF 6)",
     "build": {
         "dockerfile": "Dockerfile",
         "context": ".."

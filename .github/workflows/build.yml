@@ -31,7 +31,7 @@ jobs:
               appstream build-essential ca-certificates cmake desktop-file-utils
               dpkg-dev extra-cmake-modules file git libkf6configwidgets-dev
               ninja-build qt6-base-dev qt6-declarative-dev qt6-image-formats-plugins
-              qt6-wayland systemd
+              qt6-svg-plugins qt6-wayland systemd
           - target: rpm
             image: fedora:latest
             generator: RPM
@@ -39,14 +39,14 @@ jobs:
               dnf install --assumeyes appstream cmake desktop-file-utils
               extra-cmake-modules gcc-c++ git kf6-kconfigwidgets-devel ninja-build
               qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtimageformats
-              qt6-qtwayland rpm-build systemd
+              qt6-qtsvg qt6-qtwayland rpm-build systemd
           - target: arch
             image: archlinux:base-devel
             generator: ""
             install: >-
               pacman --sync --refresh --sysupgrade --noconfirm appstream cmake
               desktop-file-utils extra-cmake-modules git kconfigwidgets ninja
-              qt6-base qt6-declarative qt6-imageformats qt6-wayland systemd
+              qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland systemd
           - target: appimage
             # KDE neon supplies KF6 on the existing Ubuntu 24.04 AppImage base.
             image: invent-registry.kde.org/neon/docker-images/plasma:user
@@ -56,7 +56,7 @@ jobs:
               appstream build-essential ca-certificates cmake desktop-file-utils
               extra-cmake-modules file git libkf6configwidgets-dev
               libqt6waylandcompositor6 ninja-build qt6-base-dev qt6-declarative-dev
-              qt6-image-formats-plugins qt6-wayland systemd weston wget
+              qt6-image-formats-plugins libqt6svg6 qt6-wayland systemd weston wget
 
     steps:
       - name: Install build, test, and packaging dependencies
@@ -67,7 +67,7 @@ jobs:
 
       - name: Verify release versions
         run: |
-          project_version="$(sed -nE 's/^project\(wallpaper_splitter VERSION ([^ ]+) .*/\1/p' CMakeLists.txt)"
+          project_version="$(sed -nE 's/^project\(plasmaspan VERSION ([^ ]+) .*/\1/p' CMakeLists.txt)"
           if [[ '${{ github.ref_type }}' == 'tag' ]]; then
             test "${GITHUB_REF_NAME}" = "v${project_version}"
           fi
@@ -88,7 +88,7 @@ jobs:
       - name: Validate application metadata
         run: |
           appstreamcli validate --no-net assets/metainfo.xml
-          desktop-file-validate assets/wallpaper_splitter.desktop
+          desktop-file-validate assets/plasmaspan.desktop
 
       - name: Build Debian or RPM package
         if: inputs.package && matrix.generator != ''
@@ -103,10 +103,12 @@ jobs:
           printf '%s\n' \
             "pkgname = ${pkgname}" "pkgbase = ${pkgname}" \
             "pkgver = ${pkgver}-${pkgrel}" "pkgdesc = ${pkgdesc}" "url = ${url}" \
-            "builddate = $(date +%s)" 'packager = Wallpaper Splitter release CI' \
+            "builddate = $(date +%s)" 'packager = PlasmaSpan release CI' \
             "size = ${installed_size}" 'arch = x86_64' > build/pkgroot/.PKGINFO
           for entry in "${license[@]}"; do printf 'license = %s\n' "${entry}"; done >> build/pkgroot/.PKGINFO
           for entry in "${depends[@]}"; do printf 'depend = %s\n' "${entry}"; done >> build/pkgroot/.PKGINFO
+          for entry in "${conflicts[@]}"; do printf 'conflict = %s\n' "${entry}"; done >> build/pkgroot/.PKGINFO
+          for entry in "${replaces[@]}"; do printf 'replaces = %s\n' "${entry}"; done >> build/pkgroot/.PKGINFO
           mkdir -p dist
           package="dist/${pkgname}-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst"
           bsdtar --create --file "$package" --zstd --cd build/pkgroot .PKGINFO usr
@@ -127,10 +129,10 @@ jobs:
         if: inputs.package && matrix.target == 'appimage'
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-          EXTRA_QT_MODULES: waylandcompositor
+          EXTRA_QT_MODULES: "waylandcompositor;svg"
           QMAKE: qmake6
         run: |
-          version="$(sed -nE 's/^project\(wallpaper_splitter VERSION ([^ ]+) .*/\1/p' CMakeLists.txt)"
+          version="$(sed -nE 's/^project\(plasmaspan VERSION ([^ ]+) .*/\1/p' CMakeLists.txt)"
           # Qt ships either a unified Wayland plugin or separate EGL/generic plugins.
           plugin_dir="$(qmake6 -query QT_INSTALL_PLUGINS)"
           shopt -s nullglob
@@ -141,14 +143,15 @@ jobs:
             EXTRA_PLATFORM_PLUGINS+=";${plugin##*/}"
           done
           tools/linuxdeploy-x86_64.AppImage \
-            --appdir AppDir --executable AppDir/usr/bin/wallpaper_splitter \
-            --desktop-file AppDir/usr/share/applications/io.github.kstorbakken.wallpaper_splitter.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/io.github.kstorbakken.wallpaper_splitter.svg \
+            --appdir AppDir --executable AppDir/usr/bin/plasmaspan \
+            --desktop-file AppDir/usr/share/applications/io.github.kstorbakken.plasmaspan.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/io.github.kstorbakken.plasmaspan.svg \
             --plugin qt --output appimage
           test -f AppDir/usr/plugins/imageformats/libqwebp.so
+          test -f AppDir/usr/plugins/iconengines/libqsvgicon.so
           test -f AppDir/usr/plugins/wayland-shell-integration/libxdg-shell.so
           mkdir -p dist
-          mv ./*.AppImage "dist/wallpaper-splitter-${version}-x86_64.AppImage"
+          mv ./*.AppImage "dist/plasmaspan-${version}-x86_64.AppImage"
 
       - name: Smoke-test native Wayland startup
         if: matrix.target == 'appimage'
@@ -158,7 +161,7 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           chmod 700 "${XDG_RUNTIME_DIR}"
-          export WAYLAND_DISPLAY=wallpaper-splitter-test
+          export WAYLAND_DISPLAY=plasmaspan-test
           weston --backend=headless-backend.so --use-pixman --idle-time=0 \
             --socket="${WAYLAND_DISPLAY}" --no-config --log="${XDG_RUNTIME_DIR}/weston.log" &
           compositor_pid=$!
@@ -168,7 +171,7 @@ jobs:
             sleep 0.1
           done
           test -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" || { cat "${XDG_RUNTIME_DIR}/weston.log"; exit 1; }
-          executable=(build/wallpaper_splitter)
+          executable=(build/plasmaspan)
           if [[ '${{ inputs.package }}' == 'true' ]]; then executable=(dist/*.AppImage); fi
           "${executable[@]}" --version
 

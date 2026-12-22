@@ -1,5 +1,5 @@
-#ifndef WALLPAPER_SPLITTER_SETLIBRARY_H
-#define WALLPAPER_SPLITTER_SETLIBRARY_H
+#ifndef PLASMASPAN_SETLIBRARY_H
+#define PLASMASPAN_SETLIBRARY_H
 
 #include "outputservice.h"
 #include <QJsonObject>

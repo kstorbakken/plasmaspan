@@ -1,5 +1,5 @@
-#ifndef WALLPAPER_SPLITTER_APPSETTINGS_H
-#define WALLPAPER_SPLITTER_APPSETTINGS_H
+#ifndef PLASMASPAN_APPSETTINGS_H
+#define PLASMASPAN_APPSETTINGS_H
 
 #include "outputservice.h"
 #include "batchsplitter.h"

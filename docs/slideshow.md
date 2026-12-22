@@ -22,7 +22,7 @@ Open **Library → Slideshow…** to build a playlist from saved sets:
    minutes. **Shuffle** avoids consecutive repeats when more than one usable set
    is available. Separate playlists shuffle independently.
 4. Check **Rotate automatically while logged in** and click **Save**. You can
-   then close Wallpaper Splitter. The first scheduled change happens after the
+   then close PlasmaSpan. The first scheduled change happens after the
    interval. On first use, saving automatic lock-screen rotation can set an
    initial lock-screen wallpaper so the plugin is ready when you lock.
 
@@ -60,7 +60,7 @@ in the current library. Original source images are not needed.
 
 Automatic rotation requires a **systemd user session integrated with the graphical
 desktop**. The app installs a user timer and a short-lived service, without root
-access or an always-running Wallpaper Splitter process. The timer starts with the
+access or an always-running PlasmaSpan process. The timer starts with the
 graphical session, stops at logout, and does not wake the computer or replay missed
 slides after sleep. It waits the selected interval between scheduled runs; a manual
 **Next now** does not reset that timer. Systems without systemd can still save a
@@ -81,13 +81,13 @@ its configuration.
 For scheduler or launch failures, inspect the user service:
 
 ```sh
-systemctl --user status wallpaper-splitter-slideshow.timer wallpaper-splitter-slideshow.service
-journalctl --user -u wallpaper-splitter-slideshow.service -n 30
+systemctl --user status plasmaspan-slideshow.timer plasmaspan-slideshow.service
+journalctl --user -u plasmaspan-slideshow.service -n 30
 ```
 
 Playlist settings and playback state are stored in
-`~/.config/wallpaper-splitter/slideshow.json`. Generated timer/service files live in
-`~/.config/systemd/user/wallpaper-splitter-slideshow.{timer,service}`. These paths
+`~/.config/plasmaspan/slideshow.json`. Generated timer/service files live in
+`~/.config/systemd/user/plasmaspan-slideshow.{timer,service}`. These paths
 respect `XDG_CONFIG_HOME`. Turning automatic rotation off and clicking **Save**
 stops the timer and removes its startup link and both generated unit files.
 Your playlist and playback state are kept for manual use or enabling rotation again.

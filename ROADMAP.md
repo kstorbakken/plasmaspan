@@ -98,7 +98,7 @@ a new merge request after an earlier attempt stalled.
 
 The likely upstream contribution is not the standalone application in its
 current form. It is a focused spanning mode in Plasma's existing Image wallpaper
-plugin, with Wallpaper Splitter serving as a reference implementation and a
+plugin, with PlasmaSpan serving as a reference implementation and a
 place to validate the interaction design and crop calculations.
 
 A practical path toward upstreaming is:

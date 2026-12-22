@@ -82,7 +82,7 @@ private:
 
 QString WallpaperPreview::lockPath() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-            .filePath("wallpaper-splitter/preview.lock");
+            .filePath("plasmaspan/preview.lock");
 }
 
 WallpaperPreview::WallpaperPreview(PlasmaApplicator &applicator)

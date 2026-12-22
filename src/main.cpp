@@ -9,7 +9,7 @@
 #include "monitorlayout.h"
 #include "slideshow.h"
 #include "outputservice.h"
-#include "wallpapersplitter.h"
+#include "mainwindow.h"
 
 namespace {
 bool parsePoint(const QString &value, QPoint *point, QString *error) {
@@ -98,19 +98,19 @@ int exitCode(OperationError error) {
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("Wallpaper Splitter"));
-    QApplication::setApplicationVersion(WALLPAPER_SPLITTER_VERSION);
-    QApplication::setDesktopFileName(WALLPAPER_SPLITTER_APP_ID);
+    QApplication::setApplicationName(QStringLiteral("PlasmaSpan"));
+    QApplication::setApplicationVersion(PLASMASPAN_VERSION);
+    QApplication::setDesktopFileName(PLASMASPAN_APP_ID);
 
     if (argc <= 1) {
-        WallpaperSplitter splitter;
-        splitter.show();
+        MainWindow editor;
+        editor.show();
         return QApplication::exec();
     }
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QCoreApplication::translate(
-            "main", "Split or apply a wallpaper across all connected screens."));
+            "main", "Span a wallpaper across multiple monitors on KDE Plasma or export per-monitor images."));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument(QStringLiteral("input"),

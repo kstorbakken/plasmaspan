@@ -95,7 +95,7 @@ struct Fixture {
 struct LockScreenFixture : Fixture {
     const QByteArray oldConfig = qgetenv("XDG_CONFIG_HOME");
     const QByteArray oldData = qgetenv("XDG_DATA_HOME");
-    const QString statePath = temp.filePath("config/wallpaper-splitter/lockscreen.ini");
+    const QString statePath = temp.filePath("config/plasmaspan/lockscreen.ini");
 
     LockScreenFixture() {
         qputenv("XDG_CONFIG_HOME", QFile::encodeName(temp.filePath("config")));
@@ -535,8 +535,8 @@ void SlideshowTest::savingEnabledSlideshowRepairsUnitsBeforeManagingTimer() {
             if (args.first() == "disable")
                 return OperationResult::failure(OperationError::FileSystem, "Access denied");
             if (args.first() == "daemon-reload") {
-                if (!QFileInfo::exists(QDir(units).filePath("wallpaper-splitter-slideshow.timer"))
-                    || !QFileInfo::exists(QDir(units).filePath("wallpaper-splitter-slideshow.service")))
+                if (!QFileInfo::exists(QDir(units).filePath("plasmaspan-slideshow.timer"))
+                    || !QFileInfo::exists(QDir(units).filePath("plasmaspan-slideshow.service")))
                     return OperationResult::failure(OperationError::FileSystem, "unit files not repaired");
                 reloaded = true;
             }
@@ -547,7 +547,7 @@ void SlideshowTest::savingEnabledSlideshowRepairsUnitsBeforeManagingTimer() {
     QVERIFY(f.slideshow.configure(settings, scheduler).success);
     QVERIFY(f.settings().enabled);
     // Simulate a unit being removed while the manager still remembers it.
-    QVERIFY(QFile::remove(QDir(units).filePath("wallpaper-splitter-slideshow.service")));
+    QVERIFY(QFile::remove(QDir(units).filePath("plasmaspan-slideshow.service")));
     reloaded = false;
     operations.clear();
     const auto repaired = f.slideshow.configure(settings, scheduler);
@@ -630,8 +630,8 @@ void SlideshowTest::generatesAndControlsUserTimer() {
     });
     QVERIFY(scheduler.enable(5).success);
     QCOMPARE(commands, (QList<QStringList>{{"is-active", "graphical-session.target"}, {"daemon-reload"},
-        {"enable", "wallpaper-splitter-slideshow.timer"}, {"restart", "wallpaper-splitter-slideshow.timer"}}));
-    QFile service(temp.filePath("wallpaper-splitter-slideshow.service"));
+        {"enable", "plasmaspan-slideshow.timer"}, {"restart", "plasmaspan-slideshow.timer"}}));
+    QFile service(temp.filePath("plasmaspan-slideshow.service"));
     QVERIFY(service.open(QIODevice::ReadOnly));
     const auto serviceText = service.readAll();
     QVERIFY(serviceText.contains("$$special%%"));
@@ -640,7 +640,7 @@ void SlideshowTest::generatesAndControlsUserTimer() {
     QVERIFY(serviceText.contains("Type=oneshot"));
     QVERIFY(serviceText.contains("ExecStart=/usr/bin/env -- "));
     QVERIFY(serviceText.contains("Requisite=graphical-session.target"));
-    QFile timer(temp.filePath("wallpaper-splitter-slideshow.timer"));
+    QFile timer(temp.filePath("plasmaspan-slideshow.timer"));
     QVERIFY(timer.open(QIODevice::ReadOnly));
     const auto timerText = timer.readAll();
     QVERIFY(timerText.contains("OnActiveSec=5min"));
@@ -648,15 +648,15 @@ void SlideshowTest::generatesAndControlsUserTimer() {
     QVERIFY(timerText.contains("WantedBy=graphical-session.target"));
     QVERIFY(timerText.contains("WakeSystem=false"));
     QVERIFY(scheduler.disable().success);
-    QCOMPARE(commands.at(commands.size() - 2), (QStringList{"stop", "wallpaper-splitter-slideshow.timer"}));
+    QCOMPARE(commands.at(commands.size() - 2), (QStringList{"stop", "plasmaspan-slideshow.timer"}));
     QCOMPARE(commands.last(), (QStringList{"daemon-reload"}));
     QVERIFY(!QFileInfo::exists(service.fileName()));
     QVERIFY(!QFileInfo::exists(timer.fileName()));
     QVERIFY(scheduler.status().success);
     QCOMPARE(commands.at(commands.size() - 2),
-             (QStringList{"is-active", "wallpaper-splitter-slideshow.timer"}));
+             (QStringList{"is-active", "plasmaspan-slideshow.timer"}));
     QCOMPARE(commands.last(), (QStringList{"show", "--property=Result", "--value",
-                                          "wallpaper-splitter-slideshow.service"}));
+                                          "plasmaspan-slideshow.service"}));
     QVERIFY(SystemdSlideshowScheduler::serviceContents(executable, true)
                 .contains("Environment=APPIMAGE_EXTRACT_AND_RUN=1"));
 }
@@ -673,17 +673,17 @@ void SlideshowTest::schedulerReportsFailureAndUsesAppImagePath() {
     QVERIFY(!scheduler.enable(10).success);
     QCOMPARE(calls, 1); // Don't continue enabling without a graphical user session.
     const QByteArray before = qgetenv("APPIMAGE");
-    qputenv("APPIMAGE", "/tmp/Wallpaper Splitter.AppImage");
+    qputenv("APPIMAGE", "/tmp/PlasmaSpan Test.AppImage");
     const auto path = SystemdSlideshowScheduler::launchExecutable();
     if (before.isNull()) qunsetenv("APPIMAGE"); else qputenv("APPIMAGE", before);
-    QCOMPARE(path, "/tmp/Wallpaper Splitter.AppImage");
+    QCOMPARE(path, "/tmp/PlasmaSpan Test.AppImage");
 }
 
 void SlideshowTest::disablingTouchesOnlyTheSlideshowStartupLink() {
     QTemporaryDir temp;
-    const QString timer = temp.filePath("wallpaper-splitter-slideshow.timer");
+    const QString timer = temp.filePath("plasmaspan-slideshow.timer");
     const QString startup = temp.filePath("graphical-session.target.wants");
-    const QString ownLink = startup + "/wallpaper-splitter-slideshow.timer";
+    const QString ownLink = startup + "/plasmaspan-slideshow.timer";
     const QString unrelatedDirectory = temp.filePath("timers.target.wants");
     const QString unrelatedLink = unrelatedDirectory + "/eos-update-notifier.timer";
     const QString inaccessibleDirectory = temp.filePath("private");
@@ -714,23 +714,23 @@ void SlideshowTest::disablingTouchesOnlyTheSlideshowStartupLink() {
     QVERIFY2(result.success, qPrintable(result.message));
     QVERIFY(!QFileInfo(ownLink).isSymLink());
     QVERIFY(!QFileInfo::exists(timer));
-    QVERIFY(!QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.service")));
+    QVERIFY(!QFileInfo::exists(temp.filePath("plasmaspan-slideshow.service")));
     QVERIFY(QFileInfo(unrelatedLink).isSymLink());
     QCOMPARE(QFileInfo(unrelatedLink).symLinkTarget(), foreignUnit.fileName());
     QCOMPARE(commands, (QList<QStringList>{{"daemon-reload"},
-        {"stop", "wallpaper-splitter-slideshow.timer"}, {"daemon-reload"}}));
+        {"stop", "plasmaspan-slideshow.timer"}, {"daemon-reload"}}));
     commands.clear();
     QVERIFY(scheduler.disable().success); // Already cleaned up.
     QVERIFY(commands.isEmpty());
     QVERIFY(scheduler.enable(15).success);
     QVERIFY(QFileInfo::exists(timer));
-    QVERIFY(QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.service")));
+    QVERIFY(QFileInfo::exists(temp.filePath("plasmaspan-slideshow.service")));
 }
 
 void SlideshowTest::disablingPreservesUnexpectedStartupEntries() {
     QTemporaryDir temp;
     const QString startup = temp.filePath("graphical-session.target.wants");
-    const QString entry = startup + "/wallpaper-splitter-slideshow.timer";
+    const QString entry = startup + "/plasmaspan-slideshow.timer";
     QVERIFY(QDir().mkpath(startup));
     QList<QStringList> commands;
     SystemdSlideshowScheduler scheduler(temp.path(), QCoreApplication::applicationFilePath(),
@@ -755,7 +755,7 @@ void SlideshowTest::disablingPreservesUnexpectedStartupEntries() {
 void SlideshowTest::disablingHandlesMissingUnitFiles() {
     QTemporaryDir temp;
     const QString startup = temp.filePath("graphical-session.target.wants");
-    const QString entry = startup + "/wallpaper-splitter-slideshow.timer";
+    const QString entry = startup + "/plasmaspan-slideshow.timer";
     QVERIFY(QDir().mkpath(startup));
     QString activeState = "inactive";
     QList<QStringList> commands;
@@ -768,17 +768,17 @@ void SlideshowTest::disablingHandlesMissingUnitFiles() {
             return result;
         });
     // Include a relative, dangling link, as produced by some unit-file tools.
-    QVERIFY(QFile::link("../wallpaper-splitter-slideshow.timer", entry));
+    QVERIFY(QFile::link("../plasmaspan-slideshow.timer", entry));
     QVERIFY(scheduler.disable().success);
     QVERIFY(!QFileInfo(entry).isSymLink());
     QCOMPARE(commands, (QList<QStringList>{{"daemon-reload"},
-        {"show", "--property=LoadState", "--property=ActiveState", "wallpaper-splitter-slideshow.timer"},
+        {"show", "--property=LoadState", "--property=ActiveState", "plasmaspan-slideshow.timer"},
         {"daemon-reload"}})); // No stop of a nonexistent inactive unit.
-    QVERIFY(QFile::link("../wallpaper-splitter-slideshow.timer", entry));
+    QVERIFY(QFile::link("../plasmaspan-slideshow.timer", entry));
     activeState = "active";
     commands.clear();
     QVERIFY(scheduler.disable().success);
-    QCOMPARE(commands.at(commands.size() - 2), (QStringList{"stop", "wallpaper-splitter-slideshow.timer"}));
+    QCOMPARE(commands.at(commands.size() - 2), (QStringList{"stop", "plasmaspan-slideshow.timer"}));
     QCOMPARE(commands.last(), (QStringList{"daemon-reload"}));
 }
 
@@ -795,12 +795,12 @@ void SlideshowTest::disablingRetainsUnitsWhenStopFails() {
     const auto result = scheduler.disable();
     QVERIFY(!result.success);
     QCOMPARE(result.message, "stop denied");
-    QVERIFY(QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.timer")));
-    QVERIFY(QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.service")));
+    QVERIFY(QFileInfo::exists(temp.filePath("plasmaspan-slideshow.timer")));
+    QVERIFY(QFileInfo::exists(temp.filePath("plasmaspan-slideshow.service")));
     failStop = false;
     QVERIFY(scheduler.disable().success);
-    QVERIFY(!QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.timer")));
-    QVERIFY(!QFileInfo::exists(temp.filePath("wallpaper-splitter-slideshow.service")));
+    QVERIFY(!QFileInfo::exists(temp.filePath("plasmaspan-slideshow.timer")));
+    QVERIFY(!QFileInfo::exists(temp.filePath("plasmaspan-slideshow.service")));
 }
 
 void SlideshowTest::systemdAcceptsGeneratedUnits() {
@@ -821,8 +821,8 @@ void SlideshowTest::systemdAcceptsGeneratedUnits() {
     env.insert("XDG_RUNTIME_DIR", temp.path());
     process.setProcessEnvironment(env);
     process.start(analyzer, {"--user", "--man=no", "verify",
-        temp.filePath("wallpaper-splitter-slideshow.service"),
-        temp.filePath("wallpaper-splitter-slideshow.timer")});
+        temp.filePath("plasmaspan-slideshow.service"),
+        temp.filePath("plasmaspan-slideshow.timer")});
     QVERIFY(process.waitForFinished(10000));
     const auto errors = process.readAllStandardError();
     QVERIFY2(process.exitCode() == 0, errors.constData());
@@ -945,7 +945,7 @@ void SlideshowTest::dialogCanSaveEmptyPlaylistAfterAllSetsWereDeleted() {
 
 void SlideshowTest::commandLineRejectsConflictsAndHonorsDisabledState() {
     QTemporaryDir temp;
-    const QString executable = QCoreApplication::applicationDirPath() + "/wallpaper_splitter";
+    const QString executable = QCoreApplication::applicationDirPath() + "/plasmaspan";
     auto run = [&](const QStringList &args) {
         QProcess process;
         auto env = QProcessEnvironment::systemEnvironment();

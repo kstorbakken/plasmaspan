@@ -1,5 +1,5 @@
-#ifndef WALLPAPER_SPLITTER_SLIDESHOW_H
-#define WALLPAPER_SPLITTER_SLIDESHOW_H
+#ifndef PLASMASPAN_SLIDESHOW_H
+#define PLASMASPAN_SLIDESHOW_H
 
 #include "monitorlayout.h"
 #include "setlibrary.h"

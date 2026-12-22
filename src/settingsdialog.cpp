@@ -206,7 +206,7 @@ void SettingsDialog::resetDefaults() {
     onlineWallpapers->setChecked(false);
     inputDirectory->setText(picturesDirectory());
     exportDirectory->setText(picturesDirectory());
-    libraryDirectory->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath("wallpaper-splitter/sets"));
+    libraryDirectory->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)).filePath("plasmaspan/sets"));
     originalsDirectory->clear();
     previewSeconds->setValue(15);
     showDesktopDuringPreview->setChecked(false);
