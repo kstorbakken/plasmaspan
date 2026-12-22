@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+
+Name=PlasmaSpan
+GenericName=Multi-monitor wallpaper manager for KDE Plasma
+Comment=Span one wallpaper across multiple monitors on KDE Plasma
+Keywords=wallpaper;panorama;slideshow;monitors;
+Categories=Utility;
+
+Icon=io.github.kstorbakken.plasmaspan
+Exec=plasmaspan
+Terminal=false

@@ -18,8 +18,8 @@
 #include <utility>
 
 namespace {
-const QString timerName = QStringLiteral("wallpaper-splitter-slideshow.timer");
-const QString serviceName = QStringLiteral("wallpaper-splitter-slideshow.service");
+const QString timerName = QStringLiteral("plasmaspan-slideshow.timer");
+const QString serviceName = QStringLiteral("plasmaspan-slideshow.service");
 const QStringList lockScreenModes{"off", "match-desktop", "separate-playlist"};
 
 OperationResult failure(const QString &message) {
@@ -137,7 +137,7 @@ QString SystemdSlideshowScheduler::serviceContents(const QString &executable, bo
     // systemd forbids some characters in argv[0], even when quoted. env accepts
     // the application path as an ordinary argument and execs it without a shell.
     return QStringLiteral(
-        "[Unit]\nDescription=Rotate saved Wallpaper Splitter sets\n"
+        "[Unit]\nDescription=Rotate saved PlasmaSpan sets\n"
         "Requisite=graphical-session.target\nAfter=graphical-session.target\n"
         "PartOf=graphical-session.target\n\n"
         "[Service]\nType=oneshot\nExecStart=/usr/bin/env -- \"%1\" --slideshow-tick\n"
@@ -150,7 +150,7 @@ QString SystemdSlideshowScheduler::timerContents(int intervalMinutes) {
     // after graphical-session.target would create a cycle through basic.target.
     // The service checks session readiness; PartOf stops the timer at logout.
     return QStringLiteral(
-        "[Unit]\nDescription=Wallpaper Splitter slideshow interval\n"
+        "[Unit]\nDescription=PlasmaSpan slideshow interval\n"
         "PartOf=graphical-session.target\n\n"
         "[Timer]\nOnActiveSec=%1min\nOnUnitInactiveSec=%1min\n"
         "AccuracySec=1s\nWakeSystem=false\nPersistent=false\n\n"
@@ -246,7 +246,7 @@ OperationResult SystemdSlideshowScheduler::status() {
 Slideshow::Slideshow(const QString &configFile, const QString &managedRoot)
     : fileName(configFile.isEmpty()
           ? QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-                .filePath("wallpaper-splitter/slideshow.json") : configFile),
+                .filePath("plasmaspan/slideshow.json") : configFile),
       library(managedRoot) {}
 
 OperationResult Slideshow::load(SlideshowSettings *settings) const {

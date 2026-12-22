@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(wallpaper_splitter VERSION 1.7.0 LANGUAGES CXX)
+project(plasmaspan VERSION 1.7.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
-set(WALLPAPER_SPLITTER_APP_ID "io.github.kstorbakken.wallpaper_splitter")
+set(PLASMASPAN_APP_ID "io.github.kstorbakken.plasmaspan")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,9 +24,9 @@ find_package(KF6ConfigWidgets REQUIRED)
 find_package(KF6Config REQUIRED)
 
 # Compile application code once and share it with both regression executables.
-add_library(wallpaper_splitter_core STATIC
-        src/wallpapersplitter.cpp
-        src/wallpapersplitter.ui
+add_library(plasmaspan_core STATIC
+        src/mainwindow.cpp
+        src/mainwindow.ui
         src/screensitem.cpp
         src/graphicsview.cpp
         src/centeredtextitem.cpp
@@ -53,8 +53,8 @@ add_library(wallpaper_splitter_core STATIC
         src/monitorsdialog.cpp
 )
 
-target_include_directories(wallpaper_splitter_core PUBLIC src)
-target_link_libraries(wallpaper_splitter_core PUBLIC
+target_include_directories(plasmaspan_core PUBLIC src)
+target_link_libraries(plasmaspan_core PUBLIC
         Qt6::Core
         Qt6::DBus
         Qt6::Gui
@@ -63,7 +63,12 @@ target_link_libraries(wallpaper_splitter_core PUBLIC
         KF6::ConfigWidgets
         KF6::ConfigCore
 )
-qt_add_resources(wallpaper_splitter_core lockscreen_wallpaper
+qt_add_resources(plasmaspan_core app_icon
+        PREFIX "/images"
+        BASE assets
+        FILES assets/icon.svg
+)
+qt_add_resources(plasmaspan_core lockscreen_wallpaper
         PREFIX "/lockscreen-wallpaper"
         BASE assets/lockscreen-wallpaper
         FILES
@@ -73,52 +78,55 @@ qt_add_resources(wallpaper_splitter_core lockscreen_wallpaper
         assets/lockscreen-wallpaper/metadata.json
 )
 
-qt_add_executable(wallpaper_splitter src/main.cpp)
-target_link_libraries(wallpaper_splitter PRIVATE wallpaper_splitter_core)
+qt_add_executable(plasmaspan src/main.cpp)
+target_link_libraries(plasmaspan PRIVATE plasmaspan_core)
 
-target_compile_definitions(wallpaper_splitter PRIVATE
-        WALLPAPER_SPLITTER_APP_ID="${WALLPAPER_SPLITTER_APP_ID}"
-        WALLPAPER_SPLITTER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(plasmaspan PRIVATE
+        PLASMASPAN_APP_ID="${PLASMASPAN_APP_ID}"
+        PLASMASPAN_VERSION="${PROJECT_VERSION}")
 
-install(TARGETS wallpaper_splitter RUNTIME DESTINATION bin)
+install(TARGETS plasmaspan RUNTIME DESTINATION bin)
 
 # Install metadata
 install(FILES assets/icon.svg
     DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-    RENAME ${WALLPAPER_SPLITTER_APP_ID}.svg)
+    RENAME ${PLASMASPAN_APP_ID}.svg)
 
 install(FILES assets/metainfo.xml
     DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo
-    RENAME ${WALLPAPER_SPLITTER_APP_ID}.metainfo.xml)
+    RENAME ${PLASMASPAN_APP_ID}.metainfo.xml)
 
-install(FILES assets/wallpaper_splitter.desktop
+install(FILES assets/plasmaspan.desktop
     DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
-    RENAME ${WALLPAPER_SPLITTER_APP_ID}.desktop)
+    RENAME ${PLASMASPAN_APP_ID}.desktop)
 
 # Native release packages. Keep this metadata here so local CPack builds and
 # release CI produce the same artifacts.
-set(CPACK_PACKAGE_NAME "wallpaper-splitter")
-set(CPACK_PACKAGE_VENDOR "Wallpaper Splitter contributors")
+set(CPACK_PACKAGE_NAME "plasmaspan")
+set(CPACK_PACKAGE_VENDOR "PlasmaSpan contributors")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
     "Split and span a wallpaper across multiple screens on KDE Plasma")
 set(CPACK_PACKAGE_HOMEPAGE_URL
-    "https://github.com/kstorbakken/wallpaper_splitter")
+    "https://github.com/kstorbakken/plasmaspan")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_CONTACT
-    "Wallpaper Splitter contributors <kstorbakken@users.noreply.github.com>")
+    "PlasmaSpan contributors <kstorbakken@users.noreply.github.com>")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_PACKAGE_FILE_NAME
     "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_SYSTEM_PROCESSOR}")
 
+set(CPACK_DEBIAN_PACKAGE_CONFLICTS "wallpaper-splitter")
+set(CPACK_DEBIAN_PACKAGE_REPLACES "wallpaper-splitter")
 set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-image-formats-plugins, qt6-wayland")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-image-formats-plugins, qt6-svg-plugins | libqt6svg6, qt6-wayland")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 
+set(CPACK_RPM_PACKAGE_OBSOLETES "wallpaper-splitter")
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-only")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_PACKAGE_AUTOREQ ON)
-set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtimageformats, qt6-qtwayland")
+set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtimageformats, qt6-qtsvg, qt6-qtwayland")
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 
 include(CPack)
@@ -129,9 +137,9 @@ if(BUILD_TESTING)
 
     foreach(test_name IN ITEMS splitimage slideshow collections)
         qt_add_executable(${test_name}_test tests/${test_name}_test.cpp)
-        target_link_libraries(${test_name}_test PRIVATE wallpaper_splitter_core Qt6::Test)
+        target_link_libraries(${test_name}_test PRIVATE plasmaspan_core Qt6::Test)
         # Keep the application available for targeted test builds.
-        add_dependencies(${test_name}_test wallpaper_splitter)
+        add_dependencies(${test_name}_test plasmaspan)
         add_test(NAME ${test_name}_test COMMAND ${test_name}_test)
         set_tests_properties(${test_name}_test PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config/${test_name}")
@@ -142,7 +150,7 @@ if(BUILD_TESTING)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
         qt_add_executable(desktoppreview_test tests/desktoppreview_test.cpp)
-        target_link_libraries(desktoppreview_test PRIVATE wallpaper_splitter_core Qt6::Test)
+        target_link_libraries(desktoppreview_test PRIVATE plasmaspan_core Qt6::Test)
         add_test(NAME desktoppreview_test COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:desktoppreview_test>)
         set_tests_properties(desktoppreview_test PROPERTIES
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;WALLPAPER_TEST_PRIVATE_BUS=1")

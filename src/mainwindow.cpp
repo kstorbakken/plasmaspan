@@ -1,4 +1,4 @@
-#include "wallpapersplitter.h"
+#include "mainwindow.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -26,10 +26,10 @@
 #include "setlibrarydialog.h"
 #include "monitorsdialog.h"
 #include "onlinedialog.h"
-#include "ui_wallpapersplitter.h"
+#include "ui_mainwindow.h"
 
-WallpaperSplitter::WallpaperSplitter(QWidget *parent)
-        : QDialog(parent), ui(new Ui::WallpaperSplitter), preferences(AppSettings::load()) {
+MainWindow::MainWindow(QWidget *parent)
+        : QDialog(parent), ui(new Ui::MainWindow), preferences(AppSettings::load()) {
     ui->setupUi(this);
     auto *graphicsView = new GraphicsView(this);
     delete ui->verticalLayout->replaceWidget(ui->graphicsView, graphicsView)->widget();
@@ -39,7 +39,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     saveUpdateButton->setAutoDefault(false);
     saveUpdateButton->hide();
     ui->verticalLayout->insertWidget(0, saveUpdateButton, 0, Qt::AlignRight);
-    connect(saveUpdateButton, &QPushButton::clicked, this, &WallpaperSplitter::replaceLibrarySet);
+    connect(saveUpdateButton, &QPushButton::clicked, this, &MainWindow::replaceLibrarySet);
 
     auto *scene = new QGraphicsScene(this);
     ui->graphicsView->setScene(scene);
@@ -55,7 +55,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     ui->settingsButton->setIcon(QIcon::fromTheme(QStringLiteral("configure"),
                                                style()->standardIcon(QStyle::SP_FileDialogDetailedView)));
     auto *openMenu = new QMenu(openButton);
-    openMenu->addAction(tr("Open image…"), this, &WallpaperSplitter::selectImage);
+    openMenu->addAction(tr("Open image…"), this, &MainWindow::selectImage);
     auto *paste = openMenu->addAction(tr("Paste image"), this, [this] {
         QImage image;
         const auto result = ClipboardImage::read(&image);
@@ -69,7 +69,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     paste->setObjectName("pasteImage");
     paste->setShortcuts(QKeySequence::Paste);
     addAction(paste);
-    auto *folderAction = openMenu->addAction(tr("Split folder…"), this, &WallpaperSplitter::splitFolder);
+    auto *folderAction = openMenu->addAction(tr("Split folder…"), this, &MainWindow::splitFolder);
     folderAction->setObjectName(QStringLiteral("splitFolderAction"));
     browseOnline = openMenu->addAction(tr("Browse online wallpapers…"), this, [this] {
         if (!preferences.onlineWallpapers) return;
@@ -91,12 +91,12 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     previewButton->setEnabled(false);
     previewButton->setToolTip(tr("Temporarily try this wallpaper, then restore the previous one."));
     ui->footerLayout->insertWidget(ui->footerLayout->count() - 2, previewButton);
-    connect(previewButton, &QPushButton::clicked, this, &WallpaperSplitter::previewWallpaper);
+    connect(previewButton, &QPushButton::clicked, this, &MainWindow::previewWallpaper);
     applyButton->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
     auto *applyMenu = new QMenu(applyButton);
-    applyMenu->addAction(tr("Apply to Desktop"), this, &WallpaperSplitter::applyDesktopWallpaper);
-    applyMenu->addAction(tr("Apply to Lock Screen"), this, &WallpaperSplitter::applyLockScreenWallpaper);
-    applyMenu->addAction(tr("Save to Library"), this, &WallpaperSplitter::saveToLibrary);
+    applyMenu->addAction(tr("Apply to Desktop"), this, &MainWindow::applyDesktopWallpaper);
+    applyMenu->addAction(tr("Apply to Lock Screen"), this, &MainWindow::applyLockScreenWallpaper);
+    applyMenu->addAction(tr("Save to Library"), this, &MainWindow::saveToLibrary);
     applyButton->setMenu(applyMenu);
     exportButton->setText(tr("Export"));
     exportButton->setIcon(QIcon::fromTheme(QStringLiteral("document-save-as"),
@@ -107,8 +107,8 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     exportButton->setEnabled(false);
 
     connect(ui->buttonBoxOpen, &QDialogButtonBox::accepted,
-            this, &WallpaperSplitter::selectImage);
-    connect(exportButton, &QPushButton::pressed, this, &WallpaperSplitter::exportWallpapers);
+            this, &MainWindow::selectImage);
+    connect(exportButton, &QPushButton::pressed, this, &MainWindow::exportWallpapers);
     connect(graphicsView->stretchButton(), &QToolButton::clicked, this, [this] {
         toggleLayoutMode(LayoutMode::Stretch);
     });
@@ -127,7 +127,7 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     });
     auto *settingsMenu = new QMenu(ui->settingsButton);
     ui->settingsButton->setMenu(settingsMenu);
-    settingsMenu->addAction(ui->settingsButton->icon(), tr("General"), this, &WallpaperSplitter::showSettings);
+    settingsMenu->addAction(ui->settingsButton->icon(), tr("General"), this, &MainWindow::showSettings);
     auto *monitorsAction = settingsMenu->addAction(QIcon::fromTheme(QStringLiteral("video-display"),
             style()->standardIcon(QStyle::SP_ComputerIcon)), tr("Monitors"));
     monitorsAction->setObjectName(QStringLiteral("monitorsAction"));
@@ -156,18 +156,18 @@ WallpaperSplitter::WallpaperSplitter(QWidget *parent)
     applyButton->setDefault(true);
 }
 
-WallpaperSplitter::~WallpaperSplitter() {
+MainWindow::~MainWindow() {
     delete ui;
 }
 
-void WallpaperSplitter::selectImage() {
+void MainWindow::selectImage() {
     const QUrl url = QFileDialog::getOpenFileUrl(
             this, tr("Select a wallpaper image"), QUrl::fromLocalFile(preferences.inputDirectory),
             tr("Images (*.jpg *.jpeg *.png *.bmp *.webp)"));
     addImage(url);
 }
 
-void WallpaperSplitter::displayImage(const QImage &image) {
+void MainWindow::displayImage(const QImage &image) {
     pendingClipboard = {};
     saveUpdateButton->hide();
     replacementSet.reset();
@@ -188,7 +188,7 @@ void WallpaperSplitter::displayImage(const QImage &image) {
     scaleView();
 }
 
-void WallpaperSplitter::addImage(QImage &image) {
+void MainWindow::addImage(QImage &image) {
     if (image.isNull()) {
         QMessageBox::warning(this, tr("Could not open image"),
                              tr("The dropped image could not be loaded."));
@@ -199,11 +199,11 @@ void WallpaperSplitter::addImage(QImage &image) {
     displayImage(image);
 }
 
-void WallpaperSplitter::addImage(const QUrl &url) {
+void MainWindow::addImage(const QUrl &url) {
     openImage(url, nullptr);
 }
 
-void WallpaperSplitter::openImage(const QUrl &url, const WallpaperSet *set) {
+void MainWindow::openImage(const QUrl &url, const WallpaperSet *set) {
     if (url.isEmpty()) return;
     if (!url.isLocalFile()) {
         QMessageBox::warning(this, tr("Could not open image"),
@@ -235,7 +235,7 @@ void WallpaperSplitter::openImage(const QUrl &url, const WallpaperSet *set) {
     }
 }
 
-QList<ScreenCrop> WallpaperSplitter::currentScreenCrops() const {
+QList<ScreenCrop> MainWindow::currentScreenCrops() const {
     QList<ScreenCrop> result;
     if (screenGroup == nullptr) return result;
     const auto rectangles = screenGroup->getRectangles();
@@ -248,11 +248,11 @@ QList<ScreenCrop> WallpaperSplitter::currentScreenCrops() const {
     return result;
 }
 
-QString WallpaperSplitter::sourceName() const {
+QString MainWindow::sourceName() const {
     return imageFile.isFile() ? imageFile.fileName() : QStringLiteral("wallpaper");
 }
 
-void WallpaperSplitter::exportWallpapers() {
+void MainWindow::exportWallpapers() {
     const QString directory = QFileDialog::getExistingDirectory(
             this, tr("Export wallpaper crops"), preferences.exportDirectory,
             QFileDialog::ShowDirsOnly);
@@ -284,7 +284,7 @@ void WallpaperSplitter::exportWallpapers() {
     AppSettings::save(preferences);
 }
 
-OperationResult WallpaperSplitter::saveClipboardOriginal() {
+OperationResult MainWindow::saveClipboardOriginal() {
     if (pendingClipboard.isNull()) return OperationResult::ok();
     const auto saved = ClipboardImage::save(preferences.originalsFolder(), pendingClipboard);
     if (saved.success) {
@@ -294,7 +294,7 @@ OperationResult WallpaperSplitter::saveClipboardOriginal() {
     return saved;
 }
 
-void WallpaperSplitter::applyDesktopWallpaper() {
+void MainWindow::applyDesktopWallpaper() {
     if (!imageItem) return;
     const auto original = saveClipboardOriginal();
     if (!original.success) {
@@ -312,7 +312,7 @@ void WallpaperSplitter::applyDesktopWallpaper() {
     if (preferences.closeAfterApply) accept();
 }
 
-void WallpaperSplitter::applyLockScreenWallpaper() {
+void MainWindow::applyLockScreenWallpaper() {
     const QString root = OutputService::defaultManagedRoot();
     const auto saved = saveCurrentSet(root);
     if (!saved.success) {
@@ -335,7 +335,7 @@ void WallpaperSplitter::applyLockScreenWallpaper() {
         tr("This set will span your displays the next time you lock your screen."));
 }
 
-OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) {
+OperationResult MainWindow::saveCurrentSet(const QString &root) {
     const auto original = saveClipboardOriginal();
     if (!original.success) return original;
     const QImage image = imageItem ? imageItem->image() : QImage();
@@ -344,7 +344,7 @@ OperationResult WallpaperSplitter::saveCurrentSet(const QString &root) {
         preferences.outputFormat, preferences.jpegQuality, imageItem ? imageItem->panoramaSize() : QSize());
 }
 
-void WallpaperSplitter::saveToLibrary() {
+void MainWindow::saveToLibrary() {
     const auto result = saveCurrentSet();
     if (!result.success) {
         showOperationError(result);
@@ -354,7 +354,7 @@ void WallpaperSplitter::saveToLibrary() {
                              tr("The current crops are available in the Library."));
 }
 
-void WallpaperSplitter::replaceLibrarySet() {
+void MainWindow::replaceLibrarySet() {
     if (!replacementSet || !imageItem) return;
     const auto result = OutputService::replaceManaged(*replacementSet, imageItem->image(), originalImageSize,
         currentScreenCrops(), imageFile.absoluteFilePath(), preferences.outputFormat,
@@ -369,7 +369,7 @@ void WallpaperSplitter::replaceLibrarySet() {
                              tr("The set has been updated in the library and keeps its place in the slideshow."));
 }
 
-void WallpaperSplitter::showSettings() {
+void MainWindow::showSettings() {
     SettingsDialog dialog(preferences, this);
     if (dialog.exec() != QDialog::Accepted) return;
     preferences = dialog.preferences();
@@ -377,11 +377,11 @@ void WallpaperSplitter::showSettings() {
     AppSettings::save(preferences);
 }
 
-void WallpaperSplitter::showOperationError(const OperationResult &result) {
+void MainWindow::showOperationError(const OperationResult &result) {
     QMessageBox::critical(this, tr("Wallpaper operation failed"), result.message);
 }
 
-QStringList WallpaperSplitter::splitImage(const QImage &image, const QList<QRect> &screens,
+QStringList MainWindow::splitImage(const QImage &image, const QList<QRect> &screens,
                                           const QString &path, const QString &outputBaseName) {
     QList<ScreenCrop> crops;
     for (int index = 0; index < screens.size(); ++index) {
@@ -394,7 +394,7 @@ QStringList WallpaperSplitter::splitImage(const QImage &image, const QList<QRect
     return result.paths;
 }
 
-QStringList WallpaperSplitter::splitImage(const QImage &image, const QString &path,
+QStringList MainWindow::splitImage(const QImage &image, const QString &path,
                                           const QPoint topLeft, const QPoint bottomRight,
                                           const QString &outputBaseName) {
     QList<QRect> geometries;
@@ -412,7 +412,7 @@ QStringList WallpaperSplitter::splitImage(const QImage &image, const QString &pa
     return splitImage(image, geometries, path, outputBaseName);
 }
 
-void WallpaperSplitter::refreshMonitors() {
+void MainWindow::refreshMonitors() {
     if (imageItem == nullptr) return;
     delete screenGroup;
     const auto monitors = MonitorLayout::connectedMonitors();
@@ -433,19 +433,19 @@ void WallpaperSplitter::refreshMonitors() {
     scaleView();
 }
 
-void WallpaperSplitter::toggleLayoutMode(LayoutMode mode) {
+void MainWindow::toggleLayoutMode(LayoutMode mode) {
     if (imageItem == nullptr) return;
     layoutMode = layoutMode == mode ? LayoutMode::Original : mode;
     imageItem->restoreOriginal();
     refreshMonitors();
 }
 
-void WallpaperSplitter::resizeEvent(QResizeEvent *event) {
+void MainWindow::resizeEvent(QResizeEvent *event) {
     QDialog::resizeEvent(event);
     scaleView();
 }
 
-void WallpaperSplitter::scaleView() {
+void MainWindow::scaleView() {
     QGraphicsScene *scene = ui->graphicsView->scene();
     if (scene == nullptr || scene->items().isEmpty()) return;
     ui->graphicsView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -459,7 +459,7 @@ void WallpaperSplitter::scaleView() {
     ui->graphicsView->centerOn(imageItem);
 }
 
-void WallpaperSplitter::splitFolder() {
+void MainWindow::splitFolder() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Split folder"));
     dialog.resize(580, 300);
@@ -584,7 +584,7 @@ void WallpaperSplitter::splitFolder() {
     summary.exec();
 }
 
-void WallpaperSplitter::previewWallpaper() {
+void MainWindow::previewWallpaper() {
     if (!imageItem) return;
     DBusPlasmaApplicator applicator;
     WallpaperPreview preview(applicator);

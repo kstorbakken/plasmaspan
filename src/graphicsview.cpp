@@ -60,10 +60,10 @@ protected:
 };
 }
 
-GraphicsView::GraphicsView(WallpaperSplitter *parent) : QGraphicsView(parent) {
+GraphicsView::GraphicsView(MainWindow *parent) : QGraphicsView(parent) {
     this->parent = parent;
     setAcceptDrops(true);
-    // WallpaperSplitter automatically fits the complete preview whenever the
+    // MainWindow automatically fits the complete preview whenever the
     // window changes size. Automatic scrollbars can make fitInView recurse:
     // showing one scrollbar shrinks the viewport enough to require the other,
     // leaving the image clipped until the next resize event.

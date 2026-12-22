@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Wallpaper Splitter.
+Thanks for helping improve PlasmaSpan.
 
 The build dependencies can be installed natively or supplied by the optional
 devcontainer. See [DEVELOPMENT.md](DEVELOPMENT.md) for building, running the

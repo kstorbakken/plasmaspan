@@ -5,7 +5,7 @@
 #include <QStandardPaths>
 
 namespace {
-constexpr auto settingsOrganization = "wallpaper-splitter";
+constexpr auto settingsOrganization = "plasmaspan";
 constexpr auto settingsApplication = "settings";
 
 QString picturesDirectory() {
@@ -19,27 +19,6 @@ QSettings userSettings() {
                      QString::fromLatin1(settingsApplication));
 }
 
-void migrateLegacySettings(QSettings &settings) {
-    const QString migrationKey = QStringLiteral("meta/legacySettingsChecked");
-    if (settings.value(migrationKey, false).toBool()) return;
-
-    QSettings legacy(QSettings::NativeFormat, QSettings::UserScope,
-                     QStringLiteral("kstorbakken"), QStringLiteral("Wallpaper Splitter"));
-    const QStringList keys{
-            QStringLiteral("folders/input"),
-            QStringLiteral("folders/export"),
-            QStringLiteral("output/fileNameTemplate"),
-            QStringLiteral("output/collisionPolicy"),
-            QStringLiteral("output/format"),
-            QStringLiteral("output/jpegQuality"),
-    };
-    for (const QString &key : keys) {
-        if (!settings.contains(key) && legacy.contains(key)) {
-            settings.setValue(key, legacy.value(key));
-        }
-    }
-    settings.setValue(migrationKey, true);
-}
 }
 
 QString UserPreferences::originalsFolder() const {
@@ -48,7 +27,6 @@ QString UserPreferences::originalsFolder() const {
 
 UserPreferences AppSettings::load() {
     QSettings settings = userSettings();
-    migrateLegacySettings(settings);
     UserPreferences preferences;
     preferences.closeAfterApply = settings.value(QStringLiteral("behavior/closeAfterApply"), true).toBool();
     preferences.onlineWallpapers = settings.value(QStringLiteral("behavior/onlineWallpapers"), false).toBool();
@@ -86,7 +64,6 @@ UserPreferences AppSettings::load() {
 
 void AppSettings::save(const UserPreferences &preferences) {
     QSettings settings = userSettings();
-    migrateLegacySettings(settings);
     settings.setValue(QStringLiteral("behavior/closeAfterApply"), preferences.closeAfterApply);
     settings.setValue(QStringLiteral("behavior/onlineWallpapers"), preferences.onlineWallpapers);
     settings.setValue(QStringLiteral("folders/input"), preferences.inputDirectory);
@@ -108,7 +85,6 @@ void AppSettings::save(const UserPreferences &preferences) {
 
 void AppSettings::reset() {
     QSettings settings = userSettings();
-    migrateLegacySettings(settings);
     settings.remove(QStringLiteral("folders"));
     settings.remove(QStringLiteral("output"));
     settings.remove(QStringLiteral("behavior"));

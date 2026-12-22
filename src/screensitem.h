@@ -2,8 +2,8 @@
 // Created by l0drex on 16.09.21.
 //
 
-#ifndef WALLPAPER_SPLITTER_SCREENSITEM_H
-#define WALLPAPER_SPLITTER_SCREENSITEM_H
+#ifndef PLASMASPAN_SCREENSITEM_H
+#define PLASMASPAN_SCREENSITEM_H
 
 
 #include <QGraphicsItemGroup>
@@ -43,4 +43,4 @@ protected:
 };
 
 
-#endif //WALLPAPER_SPLITTER_SCREENSITEM_H
+#endif //PLASMASPAN_SCREENSITEM_H

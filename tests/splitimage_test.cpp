@@ -40,7 +40,7 @@
 #include "graphicsview.h"
 #include "resizableimageitem.h"
 #include "screensitem.h"
-#include "wallpapersplitter.h"
+#include "mainwindow.h"
 #include "appsettings.h"
 #include "outputservice.h"
 #include "settingsdialog.h"
@@ -134,7 +134,7 @@ private slots:
     void handlesSetWideExportCollisions();
     void persistsOutputSettings();
     void outputSettingsDialogHasRoomyDefaultSize();
-    void migratesLegacySettingsToNeutralNamespace();
+    void plasmaSpanIdentity();
     void writesManagedManifestAndRetainsFailures();
     void reusesIdenticalManagedSet();
     void plasmaScriptUsesDesktopGeometry();
@@ -178,7 +178,7 @@ void SplitImageTest::batchDialogUsesRememberedDefaults() {
     preferences.batchToLibrary = true;
     preferences.batchCollisionPolicy = CollisionPolicy::Replace;
     AppSettings::save(preferences);
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     int layoutIndex = -1;
     int targetIndex = -1;
     int collisionPolicy = -1;
@@ -287,7 +287,7 @@ void SplitImageTest::editorApplyMenuSavesAndAppliesToLockScreen() {
     preferences.outputFormat = OutputFormat::Png;
     AppSettings::save(preferences);
 
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     splitter.show();
     auto *apply = splitter.findChild<QPushButton *>("applyButton");
     QVERIFY(apply && apply->menu());
@@ -354,7 +354,7 @@ void SplitImageTest::editorApplyMenuSavesAndAppliesToLockScreen() {
     const KConfig config("kscreenlockerrc", KConfig::NoGlobals);
     const auto greeter = config.group("Greeter");
     const auto plugin = greeter.readEntry("WallpaperPlugin", QString());
-    QCOMPARE(plugin, "io.github.kstorbakken.wallpaper_splitter.lockscreen");
+    QCOMPARE(plugin, "io.github.kstorbakken.plasmaspan.lockscreen");
     const auto wallpaper = greeter.group("Wallpaper").group(plugin).group("General");
     const auto crops = currentLockScreenSlide(wallpaper).value("crops").toArray();
     QCOMPARE(crops.size(), QGuiApplication::screens().size());
@@ -467,7 +467,7 @@ function print(message) { output = message; }
     QCOMPARE(engine.evaluate("entries[0].wallpaperPlugin").toString(), "org.kde.slideshow");
     QCOMPARE(engine.evaluate("entries[1].image").toString(), "before-left.png");
     QCOMPARE(engine.evaluate("entries[2].image").toString(), "inactive.png");
-    QCOMPARE(engine.globalObject().property("output").toString(), "WALLPAPER_SPLITTER_RESTORED 2");
+    QCOMPARE(engine.globalObject().property("output").toString(), "PLASMASPAN_RESTORED 2");
 }
 
 void SplitImageTest::preservesRectangleOrderAndPixels() {
@@ -491,7 +491,7 @@ void SplitImageTest::preservesRectangleOrderAndPixels() {
             QRect(0, 0, 10, 10),
             QRect(20, 0, 10, 10),
     };
-    const QStringList paths = WallpaperSplitter::splitImage(
+    const QStringList paths = MainWindow::splitImage(
             source, screens, outputDirectory.path(), "example.image.jpg");
 
     QCOMPARE(paths.size(), 3);
@@ -518,11 +518,11 @@ void SplitImageTest::changesPathsWhenCropContentChanges() {
     QVERIFY(outputDirectory.isValid());
     const QList<QRect> screens{QRect(0, 0, 10, 10), QRect(10, 0, 10, 10)};
 
-    const QStringList firstPaths = WallpaperSplitter::splitImage(
+    const QStringList firstPaths = MainWindow::splitImage(
             firstSource, screens, outputDirectory.path());
-    const QStringList repeatedPaths = WallpaperSplitter::splitImage(
+    const QStringList repeatedPaths = MainWindow::splitImage(
             firstSource, screens, outputDirectory.path());
-    const QStringList secondPaths = WallpaperSplitter::splitImage(
+    const QStringList secondPaths = MainWindow::splitImage(
             secondSource, screens, outputDirectory.path());
 
     QCOMPARE(firstPaths, repeatedPaths);
@@ -580,7 +580,7 @@ void SplitImageTest::movesTranslatedLayoutInsideSource() {
             QRect(15, 5, 10, 10),
             QRect(25, 5, 10, 10),
     };
-    const QStringList paths = WallpaperSplitter::splitImage(
+    const QStringList paths = MainWindow::splitImage(
             source, translatedScreens, outputDirectory.path());
 
     QCOMPARE(paths.size(), 3);
@@ -725,7 +725,7 @@ void SplitImageTest::middleButtonPansPreview() {
 }
 
 void SplitImageTest::emptyStateRemainsCenteredWhenWindowResizes() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     splitter.resize(400, 300);
     splitter.show();
     QApplication::processEvents();
@@ -745,7 +745,7 @@ void SplitImageTest::emptyStateRemainsCenteredWhenWindowResizes() {
 }
 
 void SplitImageTest::imageRemainsFullyVisibleAcrossWindowResizes() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     QImage image(1920, 1200, QImage::Format_RGB32);
     image.fill(Qt::black);
     splitter.addImage(image);
@@ -780,7 +780,7 @@ void SplitImageTest::imageRemainsFullyVisibleAcrossWindowResizes() {
 }
 
 void SplitImageTest::footerControlsStayGroupedWhenWindowWidens() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     splitter.resize(1200, 700);
     splitter.show();
     QApplication::processEvents();
@@ -1015,33 +1015,13 @@ void SplitImageTest::outputSettingsDialogHasRoomyDefaultSize() {
     QCOMPARE(dialog.minimumSize(), QSize(560, 360));
 }
 
-void SplitImageTest::migratesLegacySettingsToNeutralNamespace() {
-    QTemporaryDir settingsDirectory;
-    QVERIFY(settingsDirectory.isValid());
-    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope,
-                       settingsDirectory.path());
-
-    QSettings current(QSettings::NativeFormat, QSettings::UserScope,
-                      QStringLiteral("wallpaper-splitter"), QStringLiteral("settings"));
-    current.clear();
-    QSettings legacy(QSettings::NativeFormat, QSettings::UserScope,
-                     QStringLiteral("kstorbakken"), QStringLiteral("Wallpaper Splitter"));
-    legacy.clear();
-    legacy.setValue(QStringLiteral("folders/input"), QStringLiteral("/legacy/input"));
-    legacy.setValue(QStringLiteral("folders/export"), QStringLiteral("/legacy/export"));
-    legacy.setValue(QStringLiteral("output/fileNameTemplate"), QStringLiteral("{screen}-{number}"));
-    legacy.setValue(QStringLiteral("output/collisionPolicy"), QStringLiteral("revision"));
-    legacy.sync();
-
-    const UserPreferences migrated = AppSettings::load();
-    QCOMPARE(migrated.inputDirectory, QStringLiteral("/legacy/input"));
-    QCOMPARE(migrated.exportDirectory, QStringLiteral("/legacy/export"));
-    QCOMPARE(migrated.fileNameTemplate, QStringLiteral("{screen}-{number}"));
-    QCOMPARE(migrated.collisionPolicy, CollisionPolicy::Revision);
-    QVERIFY(current.fileName().endsWith(QStringLiteral("wallpaper-splitter/settings.conf")));
-
-    AppSettings::reset();
-    legacy.clear();
+void SplitImageTest::plasmaSpanIdentity() {
+    MainWindow editor;
+    QCOMPARE(editor.windowTitle(), QStringLiteral("PlasmaSpan"));
+    QVERIFY(!QIcon(":/images/icon.svg").pixmap(32, 32).isNull());
+    QVERIFY(!editor.windowIcon().pixmap(16, 16).isNull());
+    QSettings settings(QSettings::NativeFormat, QSettings::UserScope, "plasmaspan", "settings");
+    QVERIFY(settings.fileName().endsWith("/plasmaspan/settings.conf"));
 }
 
 void SplitImageTest::writesManagedManifestAndRetainsFailures() {
@@ -1142,7 +1122,7 @@ void SplitImageTest::plasmaScriptUsesDesktopGeometry() {
     QVERIFY(script.contains(QStringLiteral("\"y\":-200")));
     QVERIFY(script.contains(QStringLiteral("sameGeometry")));
     QVERIFY(script.contains(QStringLiteral("/tmp/right.png")));
-    QVERIFY(script.contains(QStringLiteral("WALLPAPER_SPLITTER_RESULT")));
+    QVERIFY(script.contains(QStringLiteral("PLASMASPAN_RESULT")));
 }
 
 void SplitImageTest::plasmaScriptValidatesActiveDesktops_data() {
@@ -1218,7 +1198,7 @@ function print(message) { output += message; }
     const auto writes = engine.globalObject().property("writes");
     QCOMPARE(writes.property("length").toInt(), expectedApplied);
     const QString output = engine.globalObject().property("output").toString();
-    QVERIFY(output.startsWith("WALLPAPER_SPLITTER_RESULT "));
+    QVERIFY(output.startsWith("PLASMASPAN_RESULT "));
     const auto summary = QJsonDocument::fromJson(output.mid(output.indexOf('{')).toUtf8()).object();
     QCOMPARE(summary.value("applied").toInt(-1), expectedApplied);
     QCOMPARE(summary.value("expected").toInt(-1), 3);
@@ -1271,7 +1251,7 @@ void SplitImageTest::commandLineExportsAndRejectsConflicts() {
     QVERIFY(source.save(sourcePath));
     const QString destination = temporary.filePath(QStringLiteral("output"));
     const QString executable = QCoreApplication::applicationDirPath()
-            + QStringLiteral("/wallpaper_splitter");
+            + QStringLiteral("/plasmaspan");
 
     QProcess process;
     process.setProgram(executable);
@@ -1402,7 +1382,7 @@ void SplitImageTest::libraryAppliesLockScreenAcrossDisplays() {
     const QList<MonitorInfo> monitors{{"right", "HDMI-1", screens.at(1).desktopGeometry, {}, {}},
                                       {"left", "DP-1", screens.at(0).desktopGeometry, {}, {}}};
     QCOMPARE(library.applyLockScreen(set.id, {monitors.first()}).error, OperationError::ImageLayout);
-    const QString pluginId = "io.github.kstorbakken.wallpaper_splitter.lockscreen";
+    const QString pluginId = "io.github.kstorbakken.plasmaspan.lockscreen";
     const QDir package(directory.filePath("data/plasma/wallpapers/" + pluginId));
     QVERIFY(!package.exists());
     const auto applied = library.applyLockScreen(set.id, monitors);
@@ -1751,7 +1731,7 @@ void SplitImageTest::libraryRecropsFromSource() {
         QCOMPARE(manifest.write(data), data.size());
     }
 
-    WallpaperSplitter editor;
+    MainWindow editor;
     editor.show();
     auto *library = editor.findChild<QPushButton *>("libraryButton");
     bool warningShown = false;
@@ -2172,7 +2152,7 @@ void SplitImageTest::physicalLayoutFitsSmallImages() {
 void SplitImageTest::commandLineUsesPhysicalMeasurements() {
     QTemporaryDir temporary;
     const QString configRoot = temporary.filePath("config");
-    QSettings settings(configRoot + "/wallpaper-splitter/settings.conf", QSettings::IniFormat);
+    QSettings settings(configRoot + "/plasmaspan/settings.conf", QSettings::IniFormat);
     settings.setValue("monitors/physicalSizing", true);
     for (const auto &monitor : MonitorLayout::connectedMonitors()) {
         settings.setValue("monitors/" + monitor.id + "/millimeters", QSizeF(100, 50));
@@ -2190,7 +2170,7 @@ void SplitImageTest::commandLineUsesPhysicalMeasurements() {
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("XDG_CONFIG_HOME", configRoot);
     process.setProcessEnvironment(environment);
-    process.setProgram(QCoreApplication::applicationDirPath() + "/wallpaper_splitter");
+    process.setProgram(QCoreApplication::applicationDirPath() + "/plasmaspan");
     process.setArguments({"--destination", output, "--bottom-right", "300,200",
                           "--collision", "replace", "--format", "png", sourcePath});
     process.start();
@@ -2247,7 +2227,7 @@ void SplitImageTest::largestLayoutFit() {
 }
 
 void SplitImageTest::largestFitButtonUsesImageEdges() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     auto *button = splitter.findChild<QAbstractButton *>("stretchImageButton");
     QVERIFY(button);
     QVERIFY(!button->isEnabled());
@@ -2314,7 +2294,7 @@ void SplitImageTest::commandLineLargestFit() {
     const QString sourcePath = temporary.filePath("fit.png");
     QVERIFY(source.save(sourcePath));
     const QString configRoot = temporary.filePath("config");
-    QSettings settings(configRoot + "/wallpaper-splitter/settings.conf", QSettings::IniFormat);
+    QSettings settings(configRoot + "/plasmaspan/settings.conf", QSettings::IniFormat);
     settings.setValue("monitors/physicalSizing", true);
     for (const auto &monitor : MonitorLayout::connectedMonitors()) {
         settings.setValue("monitors/" + monitor.id + "/millimeters", QSizeF(100, 50));
@@ -2327,7 +2307,7 @@ void SplitImageTest::commandLineLargestFit() {
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("XDG_CONFIG_HOME", configRoot);
     process.setProcessEnvironment(environment);
-    process.setProgram(QCoreApplication::applicationDirPath() + "/wallpaper_splitter");
+    process.setProgram(QCoreApplication::applicationDirPath() + "/plasmaspan");
     const QString output = temporary.filePath("output");
     process.setArguments({"--stretch-across-screens", "--destination", output, "--format", "png",
                           "--filename-template", "{source}-{number}", sourcePath});
@@ -2376,7 +2356,7 @@ void SplitImageTest::panoramaPreservesProportionsAndContinuity() {
 }
 
 void SplitImageTest::panoramaActionRestoresOriginalAndSwitchesBack() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     QImage source(320, 120, QImage::Format_RGB32);
     source.fill(Qt::cyan);
     splitter.addImage(source);
@@ -2407,7 +2387,7 @@ void SplitImageTest::panoramaActionRestoresOriginalAndSwitchesBack() {
 }
 
 void SplitImageTest::layoutButtonsToggleBackToLoadedState() {
-    WallpaperSplitter splitter;
+    MainWindow splitter;
     QImage source(320, 120, QImage::Format_RGB32);
     source.fill(Qt::cyan);
     source.setPixelColor(30, 40, Qt::red);

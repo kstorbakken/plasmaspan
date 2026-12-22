@@ -7,7 +7,7 @@
 #include "settingsdialog.h"
 #include "slideshowdialog.h"
 #include "wallpapersetlist.h"
-#include "wallpapersplitter.h"
+#include "mainwindow.h"
 
 #include <QBuffer>
 #include <QCheckBox>
@@ -290,12 +290,12 @@ private slots:
 
     void optionalBrowser() {
         QVERIFY(!AppSettings::load().onlineWallpapers);
-        WallpaperSplitter initial;
+        MainWindow initial;
         QVERIFY(!initial.findChild<QAction *>("browseOnline")->isVisible());
         SettingsDialog settings(AppSettings::load());
         settings.findChild<QCheckBox *>("onlineWallpapers")->setChecked(true);
         AppSettings::save(settings.preferences());
-        WallpaperSplitter enabled;
+        MainWindow enabled;
         QVERIFY(enabled.findChild<QAction *>("browseOnline")->isVisible());
         settings.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::RestoreDefaults)->click();
         QVERIFY(!settings.preferences().onlineWallpapers);
@@ -727,7 +727,7 @@ private slots:
         prefs.libraryDirectory = temp.path();
         if (customFolder) prefs.originalsDirectory = temp.filePath("pasted images");
         AppSettings::save(prefs);
-        WallpaperSplitter editor;
+        MainWindow editor;
         editor.show();
         QTRY_VERIFY(editor.isActiveWindow());
         const auto image = QImage::fromData(wallpaper());
@@ -826,7 +826,7 @@ private slots:
         AppSettings::save(prefs);
         Network network;
         PreviewDesktop desktop;
-        WallpaperSplitter editor;
+        MainWindow editor;
         editor.show();
         OnlineDialog browser(&editor, &network, &desktop);
         browser.setModal(true);

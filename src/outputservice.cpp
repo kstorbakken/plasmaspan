@@ -442,9 +442,9 @@ OperationResult OutputService::exportCrops(const QStringList &cropPaths,
 
 QString OutputService::defaultManagedRoot() {
     const QString fallback = QDir(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation))
-            .filePath(QStringLiteral("wallpaper-splitter/sets"));
+            .filePath(QStringLiteral("plasmaspan/sets"));
     QSettings settings(QSettings::NativeFormat, QSettings::UserScope,
-                       QStringLiteral("wallpaper-splitter"), QStringLiteral("settings"));
+                       QStringLiteral("plasmaspan"), QStringLiteral("settings"));
     const QString configured = settings.value(QStringLiteral("folders/library")).toString().trimmed();
     return configured.isEmpty() || !QFileInfo(configured).isAbsolute() ? fallback : configured;
 }
@@ -773,7 +773,7 @@ if (activeScreens === crops.length && unmatchedDesktops === 0
     applied++;
   }
 }
-print('WALLPAPER_SPLITTER_RESULT ' + JSON.stringify({applied, expected: crops.length,
+print('PLASMASPAN_RESULT ' + JSON.stringify({applied, expected: crops.length,
     activeScreens, matchedDesktops, uniqueCrops, unmatchedDesktops}));
 )").arg(cropArray);
 }
@@ -802,7 +802,7 @@ OperationResult DBusPlasmaApplicator::apply(const QList<ScreenCrop> &screens,
     const QString output = reply.arguments().isEmpty()
             ? QString() : reply.arguments().constFirst().toString();
     const QRegularExpression resultExpression(
-            QStringLiteral(R"(WALLPAPER_SPLITTER_RESULT (\{[^\r\n]+\}))"));
+            QStringLiteral(R"(PLASMASPAN_RESULT (\{[^\r\n]+\}))"));
     const QRegularExpressionMatch match = resultExpression.match(output);
     if (!match.hasMatch()) {
         return OperationResult::failure(
@@ -843,12 +843,12 @@ for (const desktop of desktops()) {
     references.push(desktop.readConfig('Image', ''));
     for (const path of desktop.readConfig('SlidePaths', [])) references.push(path);
 }
-print('WALLPAPER_SPLITTER_REFERENCES ' + JSON.stringify(references));
+print('PLASMASPAN_REFERENCES ' + JSON.stringify(references));
 )")});
     const auto reply = QDBusConnection::sessionBus().call(message);
     const QString output = reply.arguments().isEmpty() ? QString() : reply.arguments().first().toString();
     const auto match = QRegularExpression(
-            QStringLiteral(R"(WALLPAPER_SPLITTER_REFERENCES (\[[^\r\n]*\]))")).match(output);
+            QStringLiteral(R"(PLASMASPAN_REFERENCES (\[[^\r\n]*\]))")).match(output);
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(match.captured(1).toUtf8(), &parseError);
     if (reply.type() == QDBusMessage::ErrorMessage || !match.hasMatch()
@@ -890,7 +890,7 @@ for (const desktop of desktopsForActivity(currentActivity())) {
     desktop.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General'];
     saved.push({id: desktop.id, plugin, activity: currentActivity(), image: desktop.readConfig('Image', '')});
 }
-print('WALLPAPER_SPLITTER_SNAPSHOT ' + JSON.stringify(saved));
+print('PLASMASPAN_SNAPSHOT ' + JSON.stringify(saved));
 )");
 }
 
@@ -907,7 +907,7 @@ for (const entry of saved) {
     desktop.wallpaperPlugin = entry.plugin;
     restored++;
 }
-print('WALLPAPER_SPLITTER_RESTORED ' + restored);
+print('PLASMASPAN_RESTORED ' + restored);
 )").arg(QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
 }
 
@@ -930,7 +930,7 @@ OperationResult evaluatePreviewScript(const QString &script, const QString &mark
 
 OperationResult DBusPlasmaApplicator::captureWallpaper(QJsonArray *snapshot) {
     QString output;
-    auto result = evaluatePreviewScript(captureScript(), "WALLPAPER_SPLITTER_SNAPSHOT ", &output);
+    auto result = evaluatePreviewScript(captureScript(), "PLASMASPAN_SNAPSHOT ", &output);
     if (!result.success) return result;
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(output.toUtf8(), &error);
@@ -950,7 +950,7 @@ OperationResult DBusPlasmaApplicator::captureWallpaper(QJsonArray *snapshot) {
 
 OperationResult DBusPlasmaApplicator::restoreWallpaper(const QJsonArray &snapshot) {
     QString output;
-    auto result = evaluatePreviewScript(restoreScript(snapshot), "WALLPAPER_SPLITTER_RESTORED ", &output);
+    auto result = evaluatePreviewScript(restoreScript(snapshot), "PLASMASPAN_RESTORED ", &output);
     if (!result.success) return result;
     bool valid = false;
     if (output.toInt(&valid) != snapshot.size() || !valid)

@@ -1,6 +1,6 @@
 # Development environment
 
-Wallpaper Splitter can be built in any environment that supplies a C++20
+PlasmaSpan can be built in any environment that supplies a C++20
 compiler, CMake 3.20 or newer, Qt 6, and KDE Frameworks 6 ConfigWidgets. The
 committed devcontainer is a reproducible convenience environment, not a
 requirement for contributing.
@@ -12,11 +12,12 @@ QJSEngine with simulated desktops. The application itself does not require Qml.
 The supported desktop target is KDE Plasma 6 on Wayland. For source installs,
 include the runtime plugins that release packages already declare:
 
-| Distribution | Wayland plugin | Additional image formats (including WebP) |
+| Distribution | Wayland plugin | Image formats and SVG icons |
 | --- | --- | --- |
-| Debian / KDE neon | `qt6-wayland` | `qt6-image-formats-plugins` |
-| Fedora | `qt6-qtwayland` | `qt6-qtimageformats` |
-| Arch Linux | `qt6-wayland` | `qt6-imageformats` |
+| Debian | `qt6-wayland` | `qt6-image-formats-plugins`, `qt6-svg-plugins` |
+| KDE neon | `qt6-wayland` | `qt6-image-formats-plugins`, `libqt6svg6` |
+| Fedora | `qt6-qtwayland` | `qt6-qtimageformats`, `qt6-qtsvg` |
+| Arch Linux | `qt6-wayland` | `qt6-imageformats`, `qt6-svg` |
 
 The shared workflow in `.github/workflows/build.yml` builds and tests Debian
 Trixie, Fedora, Arch, and KDE neon for pull requests and tagged releases. Each
@@ -40,7 +41,7 @@ ctest --test-dir build --output-on-failure
 Run the built application directly from a terminal in your Plasma Wayland session:
 
 ```sh
-./build/wallpaper_splitter
+./build/plasmaspan
 ```
 
 No package or installation is needed for local use. To install it system-wide:
@@ -81,15 +82,15 @@ ctest --test-dir build --output-on-failure
 
 The container is intended for compilation, automated tests, and static
 validation. It does not forward the host's Wayland display or KDE session D-Bus
-connection. Launch `./build/wallpaper_splitter` from the mounted checkout on the
+connection. Launch `./build/plasmaspan` from the mounted checkout on the
 KDE host for GUI checks and applying wallpapers.
 
 ## Preparing a release
 
 Create a `release/<version>` branch from `main`. Update the version in
 `CMakeLists.txt` and `packaging/arch/metadata.sh`, reset `pkgrel` to `1`, add the
-AppStream release entry in `assets/metainfo.xml`, and update versioned package
-examples in [Installation](docs/installation.md). Release notes
+AppStream release entry in `assets/metainfo.xml`, and check the package
+filenames in [Installation](docs/installation.md). Release notes
 should cover all changes since the previous tag.
 
 Open a pull request from that branch. In addition to the normal build and test

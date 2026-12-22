@@ -1,5 +1,5 @@
-#ifndef WALLPAPER_SPLITTER_BATCHSPLITTER_H
-#define WALLPAPER_SPLITTER_BATCHSPLITTER_H
+#ifndef PLASMASPAN_BATCHSPLITTER_H
+#define PLASMASPAN_BATCHSPLITTER_H
 #include "monitorlayout.h"
 #include "outputservice.h"
 

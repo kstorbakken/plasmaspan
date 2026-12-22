@@ -246,10 +246,9 @@ replaces this preview. Changing pages, filters, or searches clears it.
 ## Files and preferences
 
 Preferences follow the XDG base-directory convention and are stored in
-`~/.config/wallpaper-splitter/settings.conf`. Existing preferences from older
-versions are migrated automatically. Managed wallpaper sets created by
-the **Apply** menu or a library batch are stored in
-`~/.local/share/wallpaper-splitter/sets` by default, or in your configured library folder.
+`~/.config/plasmaspan/settings.conf`. Managed wallpaper sets created by the
+**Apply** menu or a library batch are stored in
+`~/.local/share/plasmaspan/sets` by default, or in your configured library folder.
 
 Use **Settings → General → Downloads and pasted images** to choose where new downloads
 and pasted images are saved. Select a folder with **Browse** or enter its full
