@@ -18,11 +18,16 @@ struct WallpaperSet {
     QString problem;
 };
 
+enum class RecropMode { SavedFraming, Stretch, Panorama };
+
 struct SetFraming {
     QRectF cropBounds;
     QSize renderedSize;
     QSize panoramaSize;
     bool sourceMappingKnown{false};
+
+    QImage render(const QImage &source, QImage *resizeSource = nullptr) const;
+    SetFraming forLayout(const QSize &size, RecropMode mode = RecropMode::SavedFraming) const;
 };
 
 class SetLibrary {
@@ -42,6 +47,9 @@ public:
     static bool matchesMonitorLayout(const WallpaperSet &set, const QList<MonitorInfo> &monitors,
                                      const MonitorPreferences &preferences);
     static SetFraming framing(const WallpaperSet &set, const QImage &source);
+    static OperationResult recrop(const WallpaperSet &set, const QList<MonitorInfo> &monitors,
+                                  const MonitorPreferences &preferences, OutputFormat format, int jpegQuality,
+                                  RecropMode mode = RecropMode::SavedFraming);
     OperationResult exportSet(const QString &id, const ExportOptions &options) const;
     OperationResult remove(const QString &id, PlasmaApplicator &applicator) const;
     static QImage preview(const WallpaperSet &set, const QSize &size);

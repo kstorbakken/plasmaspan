@@ -6,6 +6,7 @@
 
 class ScreensItem;
 class QGraphicsRectItem;
+struct SetFraming;
 
 class ResizableImageItem : public QGraphicsPixmapItem {
 public:
@@ -21,7 +22,7 @@ public:
     void restoreOriginal();
     void fillToLayout();
     QSize panoramaSize() const { return panoramaRenderSize; }
-    bool restoreRendering(const QSize &size, const QSize &panoramaSize);
+    bool restoreRendering(const SetFraming &framing);
 
 private:
     QImage sourceImage;

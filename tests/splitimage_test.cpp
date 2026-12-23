@@ -149,6 +149,8 @@ private slots:
     void libraryDialogShowsSets();
     void libraryRecropsFromSource_data();
     void libraryRecropsFromSource();
+    void automaticRecropRestoresSavedPanorama();
+    void automaticRecropCoversRecalibratedLayout();
     void replacingSetHandlesConflictsAndKeepsPreviousFiles();
     void physicalLayoutCompensatesForPixelDensity();
     void physicalMeasurementsHandleRotationAndInvalidData();
@@ -1805,6 +1807,101 @@ void SplitImageTest::libraryRecropsFromSource() {
     });
     apply->menu()->actions().at(2)->trigger(); // Save to Library keeps a separate version.
     QCOMPARE(setLibrary.sets().size(), 2);
+}
+
+void SplitImageTest::automaticRecropRestoresSavedPanorama() {
+    QTemporaryDir folder;
+    const auto path = folder.filePath("source.png");
+    QImage source(320, 240, QImage::Format_RGB32);
+    for (int y = 0; y < source.height(); ++y)
+        for (int x = 0; x < source.width(); ++x)
+            source.setPixelColor(x, y, QColor(x / 2, y, 100));
+    QVERIFY(source.save(path));
+    const QSize panorama(480, 240);
+    const auto rendered = MonitorLayout::renderPanoramaAtSize(source, panorama)
+        .scaled(600, 400, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const QList<MonitorInfo> monitors{{"a", "left", {0, 0, 100, 100}, {}, {}},
+                                      {"b", "right", {100, 0, 100, 100}, {}, {}}};
+    const QList<ScreenCrop> screens{{"left", 1, monitors[0].desktopGeometry, {50, 70, 200, 200}},
+                                    {"right", 2, monitors[1].desktopGeometry, {250, 70, 200, 200}}};
+    const auto result = OutputService::saveManaged(rendered, source.size(), screens, "source.png", path,
+                                                    folder.path(), OutputFormat::Jpeg, 90, panorama);
+    QVERIFY(result.success);
+    SetLibrary library(folder.path());
+    const auto original = library.sets().first();
+    MonitorPreferences calibration;
+    calibration.enabled = true;
+    calibration.measurements.insert("a", {{100, 100}, {0, 0}});
+    calibration.measurements.insert("b", {{100, 100}, {150, 0}});
+    const auto recrop = [&] {
+        return SetLibrary::recrop(original, monitors, calibration, OutputFormat::Png, 90);
+    };
+    QImage changed(source.size(), source.format());
+    changed.fill(Qt::red);
+    QVERIFY(changed.save(path));
+    QVERIFY(!recrop().success);
+    QVERIFY(source.scaled(100, 100).save(path));
+    QVERIFY(!recrop().success);
+    QCOMPARE(library.sets().first().manifest, original.manifest);
+
+    QVERIFY(source.save(path));
+    const auto updated = recrop();
+    QVERIFY2(updated.success, qPrintable(updated.message));
+    const auto set = library.sets().first();
+    QCOMPARE(set.id, original.id);
+    QVERIFY(SetLibrary::matchesMonitorLayout(set, monitors, calibration));
+    QCOMPARE(set.screens[0].cropRect, QRect(50, 90, 160, 160));
+    QCOMPARE(set.screens[1].cropRect, QRect(290, 90, 160, 160));
+    for (int i = 0; i < set.screens.size(); ++i)
+        QCOMPARE(QImage(set.paths[i]).convertToFormat(rendered.format()), rendered.copy(set.screens[i].cropRect));
+    QCOMPARE(set.manifest.value("panoramaSize"), original.manifest.value("panoramaSize"));
+}
+
+void SplitImageTest::automaticRecropCoversRecalibratedLayout() {
+    QTemporaryDir folder;
+    const auto path = folder.filePath("original.png");
+    QImage source(800, 240, QImage::Format_RGB32);
+    for (int y = 0; y < source.height(); ++y)
+        for (int x = 0; x < source.width(); ++x)
+            source.setPixelColor(x, y, QColor(x / 4, y, 100));
+    QVERIFY(source.save(path));
+    const QList<MonitorInfo> monitors{{"a", "left", {0, 0, 160, 90}, {}, {}},
+                                      {"b", "middle", {160, 0, 160, 90}, {}, {}},
+                                      {"c", "right", {320, 0, 160, 90}, {}, {}}};
+    MonitorPreferences calibration;
+    calibration.enabled = true;
+    calibration.measurements.insert("a", {{40, 22.5}, {0, 1.25}});
+    calibration.measurements.insert("b", {{40, 22.5}, {41, 1}});
+    calibration.measurements.insert("c", {{40, 22.5}, {82, 0}});
+    SetLibrary library(folder.path());
+    for (const auto mode : {BatchLayout::Stretch, BatchLayout::Panorama}) {
+        QImage oldImage;
+        QList<ScreenCrop> oldScreens;
+        QVERIFY(BatchSplitter::prepare(source, monitors, {}, mode, &oldImage, &oldScreens).success);
+        const auto saved = OutputService::saveManaged(oldImage, source.size(), oldScreens, "original.png", path,
+            folder.path(), OutputFormat::Png, 90, mode == BatchLayout::Panorama ? oldImage.size() : QSize());
+        QVERIFY(saved.success);
+        WallpaperSet set;
+        const QString id = QFileInfo(saved.manifestPath).dir().dirName();
+        QVERIFY(library.load(id, &set).success);
+        QVERIFY(!SetLibrary::matchesMonitorLayout(set, monitors, calibration));
+        const auto updated = SetLibrary::recrop(set, monitors, calibration, OutputFormat::Png, 90);
+        QVERIFY2(updated.success, qPrintable(updated.message));
+        QVERIFY(library.load(id, &set).success);
+        QVERIFY(SetLibrary::matchesMonitorLayout(set, monitors, calibration));
+        QCOMPARE(set.screens[0].cropRect, QRect(0, 5, 160, 90));
+        QCOMPARE(set.screens[1].cropRect, QRect(164, 4, 160, 90));
+        QCOMPARE(set.screens[2].cropRect, QRect(328, 0, 160, 90));
+        const auto framing = SetLibrary::framing(set, source);
+        QCOMPARE(framing.renderedSize, QSize(488, 95));
+        QCOMPARE(framing.cropBounds, QRectF(0, 0, 488, 95));
+        QCOMPARE(framing.panoramaSize, mode == BatchLayout::Panorama ? QSize(488, 95) : QSize());
+        QImage expected;
+        QList<ScreenCrop> expectedScreens;
+        QVERIFY(BatchSplitter::prepare(source, monitors, calibration, mode, &expected, &expectedScreens).success);
+        for (int i = 0; i < set.screens.size(); ++i)
+            QCOMPARE(QImage(set.paths[i]).convertToFormat(expected.format()), expected.copy(expectedScreens[i].cropRect));
+    }
 }
 
 void SplitImageTest::replacingSetHandlesConflictsAndKeepsPreviousFiles() {

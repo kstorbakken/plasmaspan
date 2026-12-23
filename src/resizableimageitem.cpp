@@ -5,6 +5,7 @@
 
 #include "resizableimageitem.h"
 #include "screensitem.h"
+#include "setlibrary.h"
 
 namespace {
 constexpr qreal HANDLE_SIZE = 12.0;
@@ -102,14 +103,10 @@ void ResizableImageItem::fillToLayout() {
     screenGroup->fitAsLargeAsPossible();
 }
 
-bool ResizableImageItem::restoreRendering(const QSize &size, const QSize &panoramaSize) {
-    if (size.isEmpty()) return false;
-    const QImage base = panoramaSize.isEmpty() ? sourceImage : MonitorLayout::renderPanoramaAtSize(sourceImage, panoramaSize);
-    if (base.isNull()) return false;
-    const QImage restored = base.size() == size ? base : base.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+bool ResizableImageItem::restoreRendering(const SetFraming &framing) {
+    const QImage restored = framing.render(sourceImage, &resizeSource);
     if (restored.isNull()) return false;
-    panoramaRenderSize = panoramaSize;
-    resizeSource = base;
+    panoramaRenderSize = framing.panoramaSize;
     scaledImage = restored;
     setPixmap(QPixmap::fromImage(scaledImage));
     updateHandles();
