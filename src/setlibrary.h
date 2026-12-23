@@ -52,8 +52,10 @@ public:
                                   RecropMode mode = RecropMode::SavedFraming);
     OperationResult exportSet(const QString &id, const ExportOptions &options) const;
     OperationResult remove(const QString &id, PlasmaApplicator &applicator) const;
+    void pruneUnusedCrops(const QStringList &ids, PlasmaApplicator &applicator) const;
     static QImage preview(const WallpaperSet &set, const QSize &size);
 private:
+    OperationResult loadManifest(const QString &id, WallpaperSet *set) const;
     QString root;
 };
 #endif

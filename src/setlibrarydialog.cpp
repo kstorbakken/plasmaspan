@@ -541,7 +541,7 @@ void SetLibraryDialog::recropSets(RecropMode mode) {
     const auto monitors = MonitorLayout::connectedMonitors();
     const auto calibration = AppSettings::loadMonitors();
     const auto preferences = AppSettings::load();
-    int updated = 0;
+    QStringList updatedIds;
     QStringList problems;
     {
         QProgressDialog progress(tr("Re-cropping wallpaper sets…"), tr("Cancel"), 0, targets.size(), this);
@@ -558,9 +558,12 @@ void SetLibraryDialog::recropSets(RecropMode mode) {
                 }, Qt::QueuedConnection);
                 const auto result = SetLibrary::recrop(set, monitors, calibration,
                                                        preferences.outputFormat, preferences.jpegQuality, mode);
-                if (result.success) ++updated;
+                if (result.success) updatedIds.append(set.id);
                 else problems.append(tr("%1: %2").arg(set.name, result.message));
             }
+            // Check Plasma once for the entire batch, including completed work on cancellation.
+            DBusPlasmaApplicator plasma;
+            library.pruneUnusedCrops(updatedIds, plasma);
         }));
         connect(worker.get(), &QThread::finished, &progress, &QDialog::accept);
         worker->start();
@@ -568,6 +571,7 @@ void SetLibraryDialog::recropSets(RecropMode mode) {
         worker->wait();
     }
     refresh();
+    const int updated = updatedIds.size();
     QString summary = tr("Updated %1 of %2 sets.").arg(updated).arg(targets.size());
     if (targets.size() == 1)
         summary = updated ? tr("Updated the saved crops.") : tr("The saved crops were not updated.");
