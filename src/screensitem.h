@@ -27,6 +27,7 @@ public:
 private:
     ScalingMode scalingMode = ScalingMode::none;
     QList<QGraphicsRectItem*> rectangles{};
+    qreal minScale{0.1};
     qreal maxScale;
 
     QList<MonitorInfo> monitorList;

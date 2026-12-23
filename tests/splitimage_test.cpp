@@ -1734,28 +1734,30 @@ void SplitImageTest::libraryRecropsFromSource() {
     MainWindow editor;
     editor.show();
     auto *library = editor.findChild<QPushButton *>("libraryButton");
-    bool warningShown = false;
-    QTimer::singleShot(0, &editor, [&] {
-        auto *dialog = dynamic_cast<SetLibraryDialog *>(QApplication::activeModalWidget());
-        if (!dialog) {
-            if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) modal->reject();
-            return;
-        }
-        auto *list = dialog->findChild<WallpaperSetList *>("setList");
-        auto *recrop = dialog->findChild<QPushButton *>("recropSet");
-        warningShown = list && list->currentItem() && recrop && recrop->isVisible()
-            && !list->currentItem()->icon(WallpaperSetList::DateAdded).isNull();
-        if (warningShown) {
+    const auto openFromLibrary = [&](bool expectWarning) {
+        bool ready = false;
+        QTimer::singleShot(0, &editor, [&] {
+            auto *dialog = dynamic_cast<SetLibraryDialog *>(QApplication::activeModalWidget());
+            if (!dialog) {
+                if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) modal->reject();
+                return;
+            }
+            auto *list = dialog->findChild<WallpaperSetList *>("setList");
+            auto *recrop = dialog->findChild<QPushButton *>("recropSet");
+            auto *notice = dialog->findChild<QWidget *>("setLayoutNotice");
+            ready = list && list->currentItem() && recrop && recrop->isVisible() && recrop->isEnabled()
+                && notice && notice->isVisible() == expectWarning
+                && list->currentItem()->icon(WallpaperSetList::DateAdded).isNull() != expectWarning;
+            if (!ready) return dialog->reject();
             QTimer::singleShot(0, &editor, [] {
-                if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) message->accept();
+                if (auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget())) modal->reject();
             });
             recrop->click();
-        } else {
-            dialog->reject();
-        }
-    });
-    library->click();
-    QVERIFY(warningShown);
+        });
+        library->click();
+        return ready;
+    };
+    QVERIFY(openFromLibrary(true));
     auto *saveUpdate = editor.findChild<QPushButton *>("saveUpdatedSet");
     QVERIFY(saveUpdate && saveUpdate->isVisible());
     QTimer::singleShot(0, &editor, [] {
@@ -1788,6 +1790,13 @@ void SplitImageTest::libraryRecropsFromSource() {
     FakePlasmaApplicator plasma(true);
     QVERIFY(slideshow.next(monitors, plasma).success);
     QCOMPARE(plasma.receivedPaths, updated.paths);
+
+    // Even with the layout up to date, reopen the original directly for another edit.
+    const auto beforeEdit = setLibrary.sets().first().manifest;
+    QVERIFY(!saveUpdate->isVisible());
+    QVERIFY(openFromLibrary(false));
+    QVERIFY(saveUpdate->isVisible());
+    QCOMPARE(setLibrary.sets().first().manifest, beforeEdit);
 
     auto *apply = editor.findChild<QPushButton *>("applyButton");
     QVERIFY(apply && apply->menu());
@@ -2147,6 +2156,11 @@ void SplitImageTest::physicalLayoutFitsSmallImages() {
     const auto crop = screens->mapRectToParent(screens->getRectangles().first()->rect());
     QVERIFY(parent->boundingRect().contains(crop));
     QVERIFY(screens->scale() < 0.1);
+    const QRectF saved(3, 5, 12, 8);
+    screens->fitWithin(saved);
+    const auto restored = screens->mapRectToParent(screens->layoutBounds());
+    QVERIFY(saved.contains(restored));
+    QCOMPARE(restored.width(), saved.width());
 }
 
 void SplitImageTest::commandLineUsesPhysicalMeasurements() {

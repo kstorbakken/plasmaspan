@@ -173,8 +173,9 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     layoutNotice->setTextFormat(Qt::PlainText);
     layoutNotice->setWordWrap(true);
     panelLayout->addWidget(layoutNotice);
-    recropButton = new QPushButton(tr("Re-crop for Current Monitors…"), panel);
+    recropButton = new QPushButton(tr("Re-crop Original…"), panel);
     recropButton->setObjectName("recropSet");
+    recropButton->setToolTip(tr("Open the original image in the editor with this set's saved framing."));
     recropButton->setAutoDefault(false);
     panelLayout->addWidget(recropButton, 0, Qt::AlignLeading);
     connect(recropButton, &QPushButton::clicked, this, &SetLibraryDialog::openSourceForRecrop);
@@ -401,7 +402,7 @@ void SetLibraryDialog::select() {
     previewLabel->clear();
     const bool layoutChanged = selected && layoutMismatches.contains(selected->id);
     layoutNotice->setVisible(layoutChanged);
-    recropButton->setVisible(layoutChanged);
+    recropButton->setVisible(selected && selected->problem.isEmpty());
     if (!selected) {
         updateBulkControls();
         return;
@@ -439,7 +440,7 @@ void SetLibraryDialog::select() {
 
 void SetLibraryDialog::openSourceForRecrop() {
     const auto *selected = actionSet({WallpaperSetList::setId(list->currentItem())});
-    if (!selected || !layoutMismatches.contains(selected->id)) return;
+    if (!selected || !selected->problem.isEmpty()) return;
     const QFileInfo recorded(selected->manifest.value("sourcePath").toString());
     QString path = recorded.absoluteFilePath();
     if (!recorded.isAbsolute() || !recorded.isFile() || !QImageReader(path).canRead()) {

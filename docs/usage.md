@@ -132,8 +132,11 @@ the configured export folder, filename template, and collision handling, without
 reopening or recropping the source. Renaming changes the library label.
 
 A warning icon marks sets whose saved crops differ from your current monitor
-layout or calibration. Select the set and click **Re-crop for Current Monitors**
-to open the original image in the editor. If the image was moved, locate it when
+layout or calibration.
+
+To edit a set, select it and click **Re-crop Original** above the preview.
+This opens the original image directly in the editor with your saved framing,
+even if your monitors haven't changed. If the image was moved, locate it when
 prompted. The editor fits your current monitors into the previous framing.
 Choose **Replace Library Set** to update the original set in place. It keeps its
 name and its place in any slideshow playlist. The new crops are used the next
