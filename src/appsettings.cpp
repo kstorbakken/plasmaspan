@@ -100,6 +100,14 @@ void AppSettings::saveOnlineService(const QString &service) {
     userSettings().setValue("online/service", service);
 }
 
+int AppSettings::onlineColumns() {
+    return userSettings().value("online/columns", 0).toInt();
+}
+
+void AppSettings::saveOnlineColumns(int columns) {
+    userSettings().setValue("online/columns", columns);
+}
+
 BatchLayout AppSettings::onlineLayout() {
     bool valid = false;
     const auto value = userSettings().value("online/saveLayout").toInt(&valid);

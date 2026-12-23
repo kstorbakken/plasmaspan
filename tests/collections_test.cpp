@@ -709,9 +709,42 @@ private slots:
         QVERIFY(last.bottom() > gallery.viewport()->height() * 0.75);
         QVERIFY(gallery.viewport()->rect().contains(last));
         QCOMPARE(gallery.currentRow(), 3);
+        const auto automatic = gallery.gridSize();
+        gallery.setCurrentRow(19);
+        gallery.setColumns(2);
+        QTRY_VERIFY(gallery.verticalScrollBar()->isVisible());
+        QVERIFY(gallery.gridSize().width() > automatic.width());
+        QVERIFY(gallery.gridSize().height() > automatic.height());
+        QTRY_VERIFY(gallery.viewport()->rect().contains(gallery.visualItemRect(gallery.currentItem())));
+        QCOMPARE(gallery.visualItemRect(gallery.item(0)).top(), gallery.visualItemRect(gallery.item(1)).top());
+        QVERIFY(gallery.visualItemRect(gallery.item(2)).top() > gallery.visualItemRect(gallery.item(1)).top());
+        gallery.setColumns(1);
+        QTRY_VERIFY(gallery.gridSize().width() > 1800);
+        QCOMPARE(gallery.currentRow(), 19);
+        gallery.setColumns(0);
+        QTRY_COMPARE(gallery.gridSize(), automatic);
+        QTRY_VERIFY(!gallery.verticalScrollBar()->isVisible());
+        gallery.setCurrentRow(3);
         gallery.resize(900, 480);
         QTRY_COMPARE(gallery.gridSize(), compact);
         QCOMPARE(gallery.currentRow(), 3);
+    }
+
+    void onlineColumnsPersistWithoutReloading() {
+        Network network;
+        OnlineDialog browser(nullptr, &network);
+        auto *columns = browser.findChild<QComboBox *>("onlineColumns");
+        auto *gallery = browser.findChild<QListWidget *>("onlineGallery");
+        QVERIFY(columns && gallery);
+        QCOMPARE(columns->currentData().toInt(), 0);
+        QTRY_COMPARE(gallery->count(), 1);
+        gallery->setCurrentRow(0);
+        const auto requests = network.urls;
+        columns->setCurrentIndex(columns->findData(2));
+        QCOMPARE(gallery->currentRow(), 0);
+        QCOMPARE(network.urls, requests);
+        OnlineDialog reopened(nullptr, &network);
+        QCOMPARE(reopened.findChild<QComboBox *>("onlineColumns")->currentData().toInt(), 2);
     }
 
     void pasteInEditor_data() {

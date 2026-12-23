@@ -239,8 +239,13 @@ current keywords. Saving under an existing name asks before replacing it.
 **Presets → Delete preset** removes a saved combination. **Reset filters** keeps
 your presets and search terms.
 
-The gallery adjusts the preview size and column count when you resize the
-window. Select a thumbnail to see the available actions.
+Leave **Columns** on **Auto** to fit the results to the window. Choose **1**
+or **2** for a closer look at panoramas, or use up to **6** columns for a
+denser grid. Scroll to see the rest of the page. Changing the column count
+keeps your selection and the same search results. The browser remembers your
+choice across services and sessions.
+
+Select a thumbnail to see the available actions.
 
 - **View source** opens the wallpaper page in your browser. Check the creator’s
   terms before sharing or reusing an image.
