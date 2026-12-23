@@ -74,6 +74,8 @@ void ScreensItem::fitWithin(const QRectF &target) {
     const QRectF bounds = layoutBounds();
     if (bounds.isEmpty() || target.isEmpty()) return;
     const auto fit = MonitorLayout::largestFit(bounds, target);
+    // A saved crop can be smaller than the usual drag limit on a wider desktop.
+    minScale = qMin(0.1, fit.m11());
     setScale(fit.m11());
     setPos(pos() + fit.mapRect(bounds).center() - mapRectToParent(bounds).center());
 }
@@ -175,7 +177,7 @@ QVariant ScreensItem::itemChange(QGraphicsItem::GraphicsItemChange change, const
             updateMaximumScale();
             qreal newScale = value.toDouble();
             if(newScale > maxScale) return maxScale;
-            if(newScale < qMin(0.1, maxScale)) return qMin(0.1, maxScale);
+            if(newScale < minScale) return qMin(minScale, maxScale);
             break;
         }
     }

@@ -107,7 +107,7 @@ Automatic format keeps PNG sources lossless, uses high-quality JPEG for other
 opaque sources, and always uses PNG when transparency is present. The source image
 is never modified.
 
-Uncheck **Close the app after successfully applying a wallpaper set** to keep
+Uncheck **Close after applying wallpaper** to keep
 the window open after applying a desktop or lock screen wallpaper from the editor.
 Closing after applying is enabled by default.
 
@@ -124,7 +124,9 @@ and preview duration.
 ## Saved wallpaper sets
 
 Use <kbd>Library</kbd> to browse saved sets. Click **Name** or **Date Added** to
-sort the list. Select a set to see its preview, source image path,
+sort the list. Drag the divider beside the list to resize the thumbnails, or
+drag the divider below the preview to give the image or its details more room.
+Select a set to see its preview, source image path,
 creation time, monitor layout, crop mappings, and generated file paths. Reapply
 uses the saved crops when the desktop display arrangement and resolutions match.
 Export saves a set's existing crops using
@@ -132,8 +134,31 @@ the configured export folder, filename template, and collision handling, without
 reopening or recropping the source. Renaming changes the library label.
 
 A warning icon marks sets whose saved crops differ from your current monitor
-layout or calibration. Select the set and click **Re-crop for Current Monitors**
-to open the original image in the editor. If the image was moved, locate it when
+layout or calibration. To update them together, choose **All sets**, leave the
+checkboxes clear, and click **Re-crop Outdated Sets**. You can also filter
+by collection. To update specific sets, check them and choose **Batch Actions
+→ Re-crop for Current Monitors**. The count includes only outdated sets.
+
+Confirm once to replace the crops in place. Sets that used the full image
+stretch to the new layout. Full panoramas are rendered again from the original
+at the new aspect ratio. Custom crops keep their saved framing.
+Canceling keeps completed updates. If an original is missing
+or the saved framing cannot be verified, the set stays unchanged. Open the
+details in the results dialog to see which sets need attention.
+
+To change the framing of several sets at once, check them and open **Batch
+Actions**. Both options below replace the framing of every checked set,
+including up-to-date sets, and preserve monitor offsets and gaps.
+
+- **Stretch Across Screens** fits the entire original image to the outer edges
+  of the layout. This can change the image's proportions. Use it if an earlier
+  update left unwanted strips outside the monitor outlines.
+- **Fill Panorama** keeps the original proportions, centers the image, and
+  trims excess content from the sides or the top and bottom.
+
+To edit a set, select it and click **Re-crop Original** above the preview.
+This opens the original image directly in the editor with your saved framing,
+even if your monitors haven't changed. If the image was moved, locate it when
 prompted. The editor fits your current monitors into the previous framing.
 Choose **Replace Library Set** to update the original set in place. It keeps its
 name and its place in any slideshow playlist. The new crops are used the next
@@ -214,8 +239,13 @@ current keywords. Saving under an existing name asks before replacing it.
 **Presets → Delete preset** removes a saved combination. **Reset filters** keeps
 your presets and search terms.
 
-The gallery adjusts the preview size and column count when you resize the
-window. Select a thumbnail to see the available actions.
+Leave **Columns** on **Auto** to fit the results to the window. Choose **1**
+or **2** for a closer look at panoramas, or use up to **6** columns for a
+denser grid. Scroll to see the rest of the page. Changing the column count
+keeps your selection and the same search results. The browser remembers your
+choice across services and sessions.
+
+Select a thumbnail to see the available actions.
 
 - **View source** opens the wallpaper page in your browser. Check the creator’s
   terms before sharing or reusing an image.

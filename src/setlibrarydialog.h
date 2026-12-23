@@ -7,6 +7,7 @@
 class QComboBox;
 class QAction;
 class WallpaperSetList;
+class LibraryPreview;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -33,10 +34,14 @@ private:
     QString recropSource;
     WallpaperSet recropSet;
     WallpaperSetList *list;
-    QLabel *previewLabel;
+    LibraryPreview *preview;
+    QLabel *setName;
     QLabel *status;
     QLabel *layoutNotice;
     QPushButton *recropButton;
+    QPushButton *recropOutdatedButton;
+    QPushButton *batchActionsButton;
+    QAction *recropCheckedAction;
     QPlainTextEdit *details;
     QCheckBox *selectAllCheckBox;
     QPushButton *applyButton;
@@ -49,6 +54,8 @@ private:
     void updateBulkControls();
     void applyLockScreen();
     void openSourceForRecrop();
+    void recropSets(RecropMode mode);
+    QSet<QString> outdatedIds(const QStringList &checked) const;
     QStringList checkedIds() const;
     QStringList actionIds() const;
     const WallpaperSet *actionSet(const QStringList &ids) const;

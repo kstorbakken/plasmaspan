@@ -1,5 +1,6 @@
 #include "slideshowdialog.h"
 #include "collections.h"
+#include "librarypreview.h"
 #include "wallpapersetlist.h"
 
 #include <QCheckBox>
@@ -17,6 +18,7 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 QStringList checkedPlaybackOrder(const WallpaperSetList *list, const QStringList &previous) {
@@ -45,6 +47,7 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
     layout->addWidget(description);
 
     auto *destination = new QFormLayout;
+    destination->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     lockScreenMode = new QComboBox(this);
     lockScreenMode->setObjectName("slideshowLockScreenMode");
     lockScreenMode->addItem(tr("Off"), static_cast<int>(LockScreenRotation::Off));
@@ -55,7 +58,9 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
 
     auto *playlists = new QTabWidget(this);
     playlists->setObjectName("slideshowPlaylists");
-    layout->addWidget(playlists, 1);
+    content = new QBoxLayout(QBoxLayout::TopToBottom);
+    content->addWidget(playlists, 1);
+    layout->addLayout(content, 1);
     const auto markDirty = [this] {
         dirty = true;
         nextButton->setEnabled(false);
@@ -75,13 +80,20 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         items->setObjectName(name);
         items->setDragDropMode(QAbstractItemView::InternalMove);
         items->setDefaultDropAction(Qt::MoveAction);
-        items->setIconSize(QSize(90, 50));
+        items->setUniformRowHeights(false);
+        items->setIconSize(QSize(160, 52));
+        connect(items->header(), &QHeaderView::sectionResized, items, [items](int column, int, int width) {
+            if (column != WallpaperSetList::Name) return;
+            const int w = qBound(90, width * 2 / 5, LibraryPreview::maximumThumbnail.width());
+            items->setIconSize(QSize(w, qBound(46, w / 3, LibraryPreview::maximumThumbnail.height())));
+        });
         if (!groups.isEmpty()) {
             auto *row = new QHBoxLayout;
             auto *filter = new QComboBox(page);
             filter->setObjectName(name + "Collection");
             filter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
             filter->setMinimumContentsLength(14);
+            filter->setMaximumWidth(420);
             filter->addItem(tr("All sets"));
             for (auto it = groups.cbegin(); it != groups.cend(); ++it)
                 filter->addItem(it.key(), it.value());
@@ -91,6 +103,7 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
             row->addWidget(label);
             row->addWidget(filter, 1);
             row->addWidget(hidden);
+            row->addStretch();
             pageLayout->addLayout(row);
             connect(filter, &QComboBox::currentIndexChanged, items, [items, filter, hidden] {
                 const auto members = filter->currentData().toStringList();
@@ -140,7 +153,34 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
     };
     list = addPlaylist(tr("Desktop"), "slideshowSets");
     lockScreenList = addPlaylist(tr("Lock Screen"), "slideshowLockScreenSets");
+    // The two panes must be able to shrink back to the single-column layout.
+    setMinimumWidth(playlists->minimumSizeHint().width() + layout->contentsMargins().left()
+                    + layout->contentsMargins().right());
+    auto *side = new QVBoxLayout;
+    content->addLayout(side);
+    previewPanel = new QWidget(this);
+    auto *previewLayout = new QVBoxLayout(previewPanel);
+    previewLayout->setContentsMargins(0, 0, 0, 0);
+    previewLayout->addStretch();
+    auto *title = new QLabel(previewPanel);
+    title->setObjectName("slideshowPreviewName");
+    title->setTextFormat(Qt::PlainText);
+    title->setAlignment(Qt::AlignCenter);
+    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto font = title->font();
+    font.setBold(true);
+    title->setFont(font);
+    auto *preview = new LibraryPreview(previewPanel);
+    QSizePolicy previewPolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    previewPolicy.setHeightForWidth(true);
+    preview->setSizePolicy(previewPolicy);
+    previewLayout->addWidget(title);
+    previewLayout->addWidget(preview);
+    previewLayout->addStretch();
+    side->addWidget(previewPanel, 1);
+    previewPanel->hide();
     auto *form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     interval = new QSpinBox(this);
     interval->setObjectName("slideshowInterval");
     interval->setRange(1, 10080);
@@ -152,12 +192,12 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
     enabled = new QCheckBox(tr("Rotate automatically while logged in"), this);
     enabled->setObjectName("slideshowEnabled");
     form->addRow(enabled);
-    layout->addLayout(form);
+    side->addLayout(form);
     status = new QLabel(this);
     status->setObjectName("slideshowStatus");
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
-    layout->addWidget(status);
+    side->addWidget(status);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Close, this);
     nextButton = buttons->addButton(tr("Next now"), QDialogButtonBox::ActionRole);
     nextButton->setObjectName("slideshowNext");
@@ -172,12 +212,21 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
     const QSet<QString> desktopSelected(desktopOrder.cbegin(), desktopOrder.cend());
     const QSet<QString> lockSelected(lockScreenOrder.cbegin(), lockScreenOrder.cend());
     for (const auto &set : sets) {
-        const QIcon preview(QPixmap::fromImage(SetLibrary::preview(set, QSize(90, 50))));
-        list->addSet(set, preview, desktopSelected.contains(set.id) ? Qt::Checked : Qt::Unchecked);
-        lockScreenList->addSet(set, preview, lockSelected.contains(set.id) ? Qt::Checked : Qt::Unchecked);
+        const auto thumbnail = LibraryPreview::thumbnail(set);
+        list->addSet(set, thumbnail, desktopSelected.contains(set.id) ? Qt::Checked : Qt::Unchecked);
+        lockScreenList->addSet(set, thumbnail, lockSelected.contains(set.id) ? Qt::Checked : Qt::Unchecked);
     }
+    const auto updatePreview = [this, playlists, preview, title, sets] {
+        const auto *items = playlists->currentIndex() == 1 ? lockScreenList : list;
+        const auto id = WallpaperSetList::setId(items->currentItem());
+        const auto it = std::find_if(sets.cbegin(), sets.cend(), [&id](const auto &set) { return set.id == id; });
+        title->setText(it == sets.cend() ? tr("Select a set to preview") : it->name);
+        preview->showSet(it == sets.cend() ? nullptr : &*it);
+    };
     for (auto *items : {list, lockScreenList}) {
         items->refreshSort();
+        items->setCurrentItem(items->topLevelItem(0));
+        connect(items, &WallpaperSetList::currentItemChanged, this, updatePreview);
         connect(items, &WallpaperSetList::itemChanged, this, markDirty);
         auto *other = items == list ? lockScreenList : list;
         auto *order = items == list ? &desktopOrder : &lockScreenOrder;
@@ -199,6 +248,8 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
                 items->showPlaybackOrder(checkedPlaybackOrder(items, *order));
         });
     }
+    connect(playlists, &QTabWidget::currentChanged, this, updatePreview);
+    updatePreview();
     lockScreenMode->setCurrentIndex(lockScreenMode->findData(static_cast<int>(settings.lockScreenMode)));
     const auto updatePlaylistTabs = [this, playlists] {
         const bool separate = lockScreenMode->currentData().toInt() == static_cast<int>(LockScreenRotation::SeparatePlaylist);
@@ -232,6 +283,14 @@ SlideshowDialog::SlideshowDialog(QWidget *parent, const QString &managedRoot,
         updateStatus();
     });
     nextButton->setToolTip(tr("Save playlist changes before advancing."));
+}
+
+void SlideshowDialog::resizeEvent(QResizeEvent *event) {
+    QDialog::resizeEvent(event);
+    const bool wide = width() >= 1040 && height() >= 500;
+    content->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    content->setStretch(1, wide ? 1 : 0);
+    previewPanel->setVisible(wide);
 }
 
 bool SlideshowDialog::save() {

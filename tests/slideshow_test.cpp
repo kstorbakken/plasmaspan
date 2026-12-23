@@ -145,6 +145,7 @@ private slots:
     void schedulerReportsFailureAndUsesAppImagePath();
     void schedulerStatusReportsLaunchFailures();
     void dialogSavesPlaylistOrderAndSettings();
+    void dialogResizesBothPlaylists();
     void dialogSavesLockScreenChoices();
     void dialogOmitsDeletedSetsAndSavesCleanPlaylist();
     void dialogCanSaveEmptyPlaylistAfterAllSetsWereDeleted();
@@ -848,6 +849,43 @@ void SlideshowTest::schedulerStatusReportsLaunchFailures() {
     QVERIFY(scheduler.status().success);
     active = false;
     QCOMPARE(scheduler.status().message, "timer inactive");
+}
+
+void SlideshowTest::dialogResizesBothPlaylists() {
+    Fixture f;
+    const auto first = f.addSet(Qt::red, QSize(160, 30));
+    const auto second = f.addSet(Qt::blue, QSize(160, 30));
+    SlideshowSettings settings;
+    settings.setIds = {first};
+    settings.lockScreenMode = LockScreenRotation::SeparatePlaylist;
+    settings.lockScreenSetIds = {second};
+    QVERIFY(f.slideshow.configure(settings, f.scheduler).success);
+    SlideshowDialog dialog(nullptr, f.root, f.config, &f.scheduler);
+    dialog.show();
+    auto *desktop = dialog.findChild<WallpaperSetList *>("slideshowSets");
+    auto *lock = dialog.findChild<WallpaperSetList *>("slideshowLockScreenSets");
+    auto *preview = dialog.findChild<QWidget *>("setPreview");
+    auto *name = dialog.findChild<QLabel *>("slideshowPreviewName");
+    QVERIFY(desktop && lock && preview && name);
+    const auto original = dialog.size();
+    const auto compact = desktop->iconSize();
+    QVERIFY(!preview->isVisible());
+    dialog.resize(1920, 1000);
+    QTRY_VERIFY(preview->isVisible());
+    QTRY_VERIFY(desktop->iconSize().width() > compact.width());
+    QVERIFY(preview->width() > desktop->iconSize().width());
+    desktop->setCurrentItem(desktop->topLevelItem(1));
+    QCOMPARE(name->text(), desktop->currentItem()->text(0));
+    dialog.findChild<QTabWidget *>("slideshowPlaylists")->setCurrentIndex(1);
+    QTRY_VERIFY(lock->iconSize().width() > compact.width());
+    QCOMPARE(name->text(), lock->currentItem()->text(0));
+    dialog.resize(original);
+    QTRY_COMPARE(dialog.size(), original);
+    QTRY_VERIFY(!preview->isVisible());
+    QTRY_COMPARE(lock->iconSize(), compact);
+    QCOMPARE(desktop->setIds(true), QStringList{first});
+    QCOMPARE(lock->setIds(true), QStringList{second});
+    QVERIFY(dialog.findChild<QPushButton *>("slideshowNext")->isEnabled());
 }
 
 void SlideshowTest::dialogSavesPlaylistOrderAndSettings() {

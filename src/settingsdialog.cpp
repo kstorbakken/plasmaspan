@@ -8,7 +8,9 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
+#include <QScrollArea>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -39,6 +41,16 @@ QWidget *directoryRow(QLineEdit **editor, QWidget *parent) {
     return container;
 }
 
+QLabel *hint(const QString &text, QWidget *parent) {
+    auto *label = new QLabel(text, parent);
+    auto font = label->font();
+    if (font.pointSizeF() > 9) font.setPointSizeF(font.pointSizeF() - 1);
+    label->setFont(font);
+    label->setWordWrap(true);
+    label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    return label;
+}
+
 QString picturesDirectory() {
     const QString location = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     return location.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::HomeLocation)
@@ -49,16 +61,38 @@ QString picturesDirectory() {
 SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *parent)
         : QDialog(parent), initialPreferences(preferences) {
     setWindowTitle(tr("Settings"));
-    resize(650, 430);
+    resize(920, 600);
     setMinimumSize(560, 360);
-    auto *layout = new QVBoxLayout(this);
-    auto *form = new QFormLayout();
-    form->addRow(tr("Input folder:"), directoryRow(&inputDirectory, this));
-    form->addRow(tr("Export folder:"), directoryRow(&exportDirectory, this));
-    form->addRow(tr("Library folder:"), directoryRow(&libraryDirectory, this));
+    auto *outer = new QVBoxLayout(this);
+    auto *row = new QHBoxLayout;
+    outer->addLayout(row);
+    auto *panel = new QWidget(this);
+    panel->setMaximumWidth(1080);
+    row->addWidget(panel);
+    auto *layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    scroll = new QScrollArea(panel);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setAlignment(Qt::AlignCenter);
+    scroll->viewport()->setAutoFillBackground(false);
+    layout->addWidget(scroll);
+
+    auto *body = new QWidget;
+    auto *groups = new QVBoxLayout(body);
+    groups->setContentsMargins(0, 0, 0, 0);
+    groups->setSpacing(14);
+    groups->setAlignment(Qt::AlignVCenter);
+    auto *folders = new QGroupBox(tr("Folders"), body);
+    auto *form = new QFormLayout(folders);
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    groups->addWidget(folders);
+    form->addRow(tr("Input folder:"), directoryRow(&inputDirectory, folders));
+    form->addRow(tr("Export folder:"), directoryRow(&exportDirectory, folders));
+    form->addRow(tr("Library folder:"), directoryRow(&libraryDirectory, folders));
     libraryDirectory->setObjectName(QStringLiteral("libraryDirectory"));
     libraryDirectory->setToolTip(tr("Switches libraries. Existing sets stay in their current folder; select it again to access them."));
-    auto *originalsField = directoryRow(&originalsDirectory, this);
+    auto *originalsField = directoryRow(&originalsDirectory, folders);
     form->addRow(tr("Downloads and pasted images:"), originalsField);
     originalsDirectory->setObjectName("originalsDirectory");
     originalsDirectory->setClearButtonEnabled(true);
@@ -67,7 +101,44 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     connect(libraryDirectory, &QLineEdit::textChanged, this, [this](const QString &folder) {
         originalsDirectory->setPlaceholderText(QDir(folder.trimmed()).filePath("originals"));
     });
-    previewSeconds = new QSpinBox(this);
+
+    sections = new QBoxLayout(QBoxLayout::LeftToRight);
+    sections->setSpacing(14);
+    groups->addLayout(sections);
+    auto *exports = new QGroupBox(tr("Export"), body);
+    auto *output = new QFormLayout(exports);
+    output->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    output->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    sections->addWidget(exports, 1);
+    fileNameTemplate = new QLineEdit(exports);
+    fileNameTemplate->setToolTip(tr("Fields: {source}, {screen}, {number}, {revision}, {digest}"));
+    output->addRow(tr("Filename template:"), fileNameTemplate);
+    output->addRow(hint(tr("Use {source}, {screen}, {number}, {revision} or {digest}."), exports));
+    outputFormat = new QComboBox(exports);
+    outputFormat->addItem(tr("Automatic"), QStringLiteral("automatic"));
+    outputFormat->addItem(tr("JPEG"), QStringLiteral("jpeg"));
+    outputFormat->addItem(tr("PNG (lossless)"), QStringLiteral("png"));
+    output->addRow(tr("Image format:"), outputFormat);
+    auto *formatHint = hint(tr("Automatic keeps PNGs and transparent crops lossless and uses JPEG for other photos."), exports);
+    output->addRow(formatHint);
+    jpegQuality = new QSpinBox(exports);
+    jpegQuality->setRange(1, 100);
+    jpegQuality->setSuffix(tr("%"));
+    output->addRow(tr("JPEG quality:"), jpegQuality);
+    collisionPolicy = new QComboBox(exports);
+    collisionPolicy->addItem(tr("Ask each time"), QStringLiteral("ask"));
+    collisionPolicy->addItem(tr("Create a new revision"), QStringLiteral("revision"));
+    collisionPolicy->addItem(tr("Replace existing files"), QStringLiteral("replace"));
+    output->addRow(tr("When files exist:"), collisionPolicy);
+    output->addRow(hint(tr("New revisions add -rN to each filename unless the template includes {revision}."), exports));
+
+    auto *options = new QVBoxLayout;
+    sections->addLayout(options, 1);
+    auto *previewGroup = new QGroupBox(tr("Desktop preview"), body);
+    auto *preview = new QFormLayout(previewGroup);
+    preview->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    options->addWidget(previewGroup);
+    previewSeconds = new QSpinBox(previewGroup);
     previewSeconds->setObjectName(QStringLiteral("previewSeconds"));
     previewSeconds->setRange(1, 300);
     const auto updateDurationUnit = [this](int seconds) {
@@ -75,50 +146,30 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
     };
     connect(previewSeconds, &QSpinBox::valueChanged, this, updateDurationUnit);
     updateDurationUnit(previewSeconds->value());
-    showDesktopDuringPreview = new QCheckBox(tr("Hide all windows during preview"), this);
+    showDesktopDuringPreview = new QCheckBox(tr("Hide all windows during preview"), previewGroup);
     showDesktopDuringPreview->setObjectName("showDesktopDuringPreview");
     showDesktopDuringPreview->setToolTip(tr("Use Plasma’s Show Desktop mode. Bring windows back to end the preview early."));
-    auto *previewRow = new QHBoxLayout;
-    previewRow->addWidget(previewSeconds);
-    previewRow->addWidget(showDesktopDuringPreview);
-    previewRow->addStretch();
-    form->addRow(tr("Preview duration:"), previewRow);
-    fileNameTemplate = new QLineEdit(this);
-    fileNameTemplate->setToolTip(tr("Fields: {source}, {screen}, {number}, {revision}, {digest}"));
-    form->addRow(tr("Filename template:"), fileNameTemplate);
-    outputFormat = new QComboBox(this);
-    outputFormat->addItem(tr("Automatic (preserve PNG, JPEG for opaque photos)"),
-                          QStringLiteral("automatic"));
-    outputFormat->addItem(tr("JPEG"), QStringLiteral("jpeg"));
-    outputFormat->addItem(tr("PNG (lossless)"), QStringLiteral("png"));
-    form->addRow(tr("Image format:"), outputFormat);
-    jpegQuality = new QSpinBox(this);
-    jpegQuality->setRange(1, 100);
-    jpegQuality->setSuffix(tr("%"));
-    form->addRow(tr("JPEG quality:"), jpegQuality);
-    collisionPolicy = new QComboBox(this);
-    collisionPolicy->addItem(tr("Ask each time"), QStringLiteral("ask"));
-    collisionPolicy->addItem(tr("Create a new revision"), QStringLiteral("revision"));
-    collisionPolicy->addItem(tr("Replace existing files"), QStringLiteral("replace"));
-    form->addRow(tr("When files exist:"), collisionPolicy);
-    layout->addLayout(form);
-    auto *help = new QLabel(tr("Automatic keeps PNG sources lossless and uses compact, high-quality "
-                               "JPEG for opaque photographic sources. In Automatic mode, crops with "
-                               "transparency use PNG. Revisions use a set-wide -rN suffix unless {revision} appears "
-                               "in the template."), this);
-    help->setWordWrap(true);
-    layout->addWidget(help);
-    closeAfterApply = new QCheckBox(tr("Close the app after successfully applying a wallpaper set"), this);
+    preview->addRow(tr("Duration:"), previewSeconds);
+    preview->addRow(showDesktopDuringPreview);
+    preview->addRow(hint(tr("If you hide your windows, bring them back to end the preview early."), previewGroup));
+
+    auto *behavior = new QGroupBox(tr("Application"), body);
+    auto *toggles = new QVBoxLayout(behavior);
+    options->addWidget(behavior);
+    closeAfterApply = new QCheckBox(tr("Close after applying wallpaper"), behavior);
     closeAfterApply->setObjectName(QStringLiteral("closeAfterApply"));
     closeAfterApply->setChecked(preferences.closeAfterApply);
-    layout->addWidget(closeAfterApply);
-    onlineWallpapers = new QCheckBox(tr("Enable online wallpaper browsing"), this);
+    toggles->addWidget(closeAfterApply);
+    onlineWallpapers = new QCheckBox(tr("Enable online wallpaper browsing"), behavior);
     onlineWallpapers->setObjectName("onlineWallpapers");
     onlineWallpapers->setChecked(preferences.onlineWallpapers);
-    layout->addWidget(onlineWallpapers);
+    toggles->addWidget(onlineWallpapers);
+    toggles->addWidget(hint(tr("Browse wallpapers from the Open menu."), behavior));
 
+    scroll->setWidget(body);
+    body->setAutoFillBackground(false);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
-                                        | QDialogButtonBox::RestoreDefaults, this);
+                                        | QDialogButtonBox::RestoreDefaults, panel);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked,
@@ -139,10 +190,19 @@ SettingsDialog::SettingsDialog(const UserPreferences &preferences, QWidget *pare
             OutputService::outputFormatName(preferences.outputFormat));
     outputFormat->setCurrentIndex(qMax(0, formatIndex));
     jpegQuality->setValue(preferences.jpegQuality);
-    connect(outputFormat, &QComboBox::currentIndexChanged, this, [this] {
+    const auto updateFormat = [this, formatHint] {
+        formatHint->setVisible(outputFormat->currentData() == QStringLiteral("automatic"));
         jpegQuality->setEnabled(outputFormat->currentData().toString() != QStringLiteral("png"));
-    });
-    jpegQuality->setEnabled(preferences.outputFormat != OutputFormat::Png);
+    };
+    connect(outputFormat, &QComboBox::currentIndexChanged, this, updateFormat);
+    updateFormat();
+}
+
+void SettingsDialog::resizeEvent(QResizeEvent *event) {
+    QDialog::resizeEvent(event);
+    sections->setDirection(width() >= 860 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    // Keep the dialog buttons close to the form even on a maximized window.
+    scroll->parentWidget()->setMaximumHeight(scroll->widget()->sizeHint().height() + 80);
 }
 
 UserPreferences SettingsDialog::preferences() const {

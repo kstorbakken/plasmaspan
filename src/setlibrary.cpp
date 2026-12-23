@@ -56,6 +56,12 @@ bool matchesCropDigests(const WallpaperSet &set, const QImage &image) {
     return true;
 }
 
+QRectF layoutBounds(const QList<QRectF> &panels) {
+    QRectF bounds;
+    for (const auto &panel : panels) bounds = bounds.united(panel);
+    return bounds;
+}
+
 OperationResult save(const WallpaperSet &set) {
     QSaveFile file(QDir(set.directory).filePath("manifest.json"));
     const auto data = QJsonDocument(set.manifest).toJson();
@@ -192,18 +198,16 @@ bool SetLibrary::matchesMonitorLayout(const WallpaperSet &set, const QList<Monit
     for (const auto &monitor : monitors) geometries.append(monitor.desktopGeometry);
     if (monitors.isEmpty() || !validateLayout(set.screens, geometries).success) return false;
 
-    const auto layout = MonitorLayout::rectangles(monitors, preferences);
-    QRectF layoutBounds;
-    for (const auto &panel : layout) layoutBounds = layoutBounds.united(panel);
     QRectF cropBounds;
     for (const auto &screen : set.screens) cropBounds = cropBounds.united(QRectF(screen.cropRect));
     // The original framing can have any scale or offset. Compare the shape of
     // the layout, allowing for rounding the panel edges to source pixels.
-    const auto fit = MonitorLayout::largestFit(layoutBounds, cropBounds);
+    const auto panels = MonitorLayout::rectangles(monitors, preferences);
+    const auto fit = MonitorLayout::largestFit(layoutBounds(panels), cropBounds);
     constexpr qreal edgeTolerance = 2;
     for (const auto &screen : set.screens) {
         const QRectF crop(screen.cropRect);
-        const QRectF panel = fit.mapRect(layout.at(geometries.indexOf(screen.desktopGeometry)));
+        const QRectF panel = fit.mapRect(panels.at(geometries.indexOf(screen.desktopGeometry)));
         if (std::abs(panel.left() - crop.left()) > edgeTolerance
             || std::abs(panel.top() - crop.top()) > edgeTolerance
             || std::abs(panel.right() - crop.right()) > edgeTolerance
@@ -239,6 +243,70 @@ SetFraming SetLibrary::framing(const WallpaperSet &set, const QImage &source) {
         framing.sourceMappingKnown = true;
     }
     return framing;
+}
+
+SetFraming SetFraming::forLayout(const QSize &size, RecropMode mode) const {
+    // A full-frame crop follows the canvas when calibration changes its aspect ratio.
+    // Fitting into the previous canvas instead would trim the outer edges.
+    const QRectF canvas{QPointF(), QSizeF(renderedSize)};
+    if (mode == RecropMode::SavedFraming
+        && (!sourceMappingKnown || !cropBounds.adjusted(-1, -1, 1, 1).contains(canvas)))
+        return *this;
+    if (!canRenderSize(size)) return {};
+    const bool panorama = mode == RecropMode::Panorama
+        || (mode == RecropMode::SavedFraming && !panoramaSize.isEmpty());
+    return {QRectF(QPointF(), QSizeF(size)), size, panorama ? size : QSize(), sourceMappingKnown};
+}
+
+QImage SetFraming::render(const QImage &source, QImage *resizeSource) const {
+    if (renderedSize.isEmpty()) return {};
+    const auto base = panoramaSize.isEmpty() ? source : MonitorLayout::renderPanoramaAtSize(source, panoramaSize);
+    if (base.isNull()) return {};
+    const auto image = base.size() == renderedSize ? base
+        : base.scaled(renderedSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (resizeSource && !image.isNull()) *resizeSource = base;
+    return image;
+}
+
+OperationResult SetLibrary::recrop(const WallpaperSet &set, const QList<MonitorInfo> &monitors,
+                                   const MonitorPreferences &preferences, OutputFormat format, int jpegQuality,
+                                   RecropMode mode) {
+    if (!set.problem.isEmpty()) return failure(set.problem);
+    if (monitors.isEmpty() || (mode == RecropMode::SavedFraming && matchesMonitorLayout(set, monitors, preferences)))
+        return OperationResult::failure(OperationError::ImageLayout,
+            QObject::tr("No monitor layout update is needed or available."));
+    const QFileInfo file(set.manifest.value("sourcePath").toString());
+    if (!file.isAbsolute() || !file.isFile())
+        return failure(QObject::tr("The original image is missing."));
+    const QImage source(file.filePath());
+    if (source.isNull()) return failure(QObject::tr("The original image could not be read."));
+
+    const auto saved = framing(set, source);
+    if (!saved.sourceMappingKnown)
+        return OperationResult::failure(OperationError::ImageLayout,
+            QObject::tr("The saved framing needs to be reviewed in the editor."));
+    auto image = saved.render(source);
+    if (image.isNull()) return failure(QObject::tr("Could not render the original image."));
+    // Without a preview, avoid replacing a set if another image took the original's place.
+    // Legacy framing recovery already verified the crop digests.
+    if (set.manifest.contains("panoramaSize") && !matchesCropDigests(set, image))
+        return OperationResult::failure(OperationError::ImageLayout,
+            QObject::tr("The original image no longer matches the saved crops."));
+
+    const auto panels = MonitorLayout::rectangles(monitors, preferences);
+    const auto bounds = layoutBounds(panels);
+    const auto target = saved.forLayout(bounds.size().toSize(), mode);
+    if (target.renderedSize != saved.renderedSize || target.panoramaSize != saved.panoramaSize) {
+        image = target.render(source);
+        if (image.isNull()) return failure(QObject::tr("Could not render the image for the current monitors."));
+    }
+    const auto fit = MonitorLayout::largestFit(bounds, target.cropBounds);
+    QList<ScreenCrop> screens;
+    for (int i = 0; i < monitors.size(); ++i)
+        screens.append({monitors[i].name, i + 1, monitors[i].desktopGeometry,
+                        fit.mapRect(panels[i]).toAlignedRect().intersected(image.rect())});
+    return OutputService::replaceManaged(set, image, source.size(), screens, file.filePath(),
+                                         format, jpegQuality, target.panoramaSize);
 }
 
 OperationResult SetLibrary::rename(const QString &id, const QString &name) const {

@@ -26,6 +26,10 @@ Open **Library → Slideshow…** to build a playlist from saved sets:
    interval. On first use, saving automatic lock-screen rotation can set an
    initial lock-screen wallpaper so the plugin is ready when you lock.
 
+Widen the window to see a larger preview beside the playlist. Click a set's
+name or thumbnail to inspect its saved crops. Use the checkbox to include
+it in the rotation.
+
 If you have [collections](usage.md#collections), **Change collection** filters
 the current tab. **Select all** and **Clear selection** affect only visible
 sets. Checked sets stay in the playlist when you switch collections. Choose

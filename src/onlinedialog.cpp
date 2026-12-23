@@ -82,6 +82,23 @@ OnlineDialog::OnlineDialog(QWidget *parent, QNetworkAccessManager *manager, Plas
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     navigation->addWidget(status, 1);
+    auto *columns = new QComboBox(this);
+    columns->setObjectName("onlineColumns");
+    columns->addItem(tr("Auto"), 0);
+    for (int i = 1; i <= 6; ++i) columns->addItem(QString::number(i), i);
+    columns->setCurrentIndex(qMax(0, columns->findData(AppSettings::onlineColumns())));
+    columns->setToolTip(tr("Choose fewer columns for larger images. Auto fits the results to the window."));
+    auto *columnsLabel = new QLabel(tr("Columns"), this);
+    columnsLabel->setBuddy(columns);
+    navigation->addWidget(columnsLabel);
+    navigation->addWidget(columns);
+    navigation->addSpacing(12);
+    gallery->setColumns(columns->currentData().toInt());
+    connect(columns, &QComboBox::currentIndexChanged, this, [this, columns] {
+        const int count = columns->currentData().toInt();
+        gallery->setColumns(count);
+        AppSettings::saveOnlineColumns(count);
+    });
     new QShortcut(QKeySequence::Paste, this, this, &OnlineDialog::pasteImage);
     previous = new QPushButton(tr("Previous"), this);
     pageLabel = new QLabel(this);

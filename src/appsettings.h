@@ -39,6 +39,8 @@ public:
     static void reset();
     static QString onlineService();
     static void saveOnlineService(const QString &service);
+    static int onlineColumns();
+    static void saveOnlineColumns(int columns);
     static BatchLayout onlineLayout();
     static void saveOnlineLayout(BatchLayout layout);
     static OnlinePreferences loadOnline(const QString &service);

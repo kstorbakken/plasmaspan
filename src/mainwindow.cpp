@@ -224,8 +224,10 @@ void MainWindow::openImage(const QUrl &url, const WallpaperSet *set) {
     displayImage(image);
     if (!set) return;
     replacementSet = std::make_unique<WallpaperSet>(*set);
-    const auto framing = SetLibrary::framing(*set, image);
-    const bool restored = imageItem->restoreRendering(framing.renderedSize, framing.panoramaSize);
+    auto framing = SetLibrary::framing(*set, image);
+    if (!SetLibrary::matchesMonitorLayout(*set, screenGroup->monitors(), AppSettings::loadMonitors()))
+        framing = framing.forLayout(screenGroup->layoutBounds().size().toSize());
+    const bool restored = imageItem->restoreRendering(framing);
     if (restored) screenGroup->fitWithin(framing.cropBounds);
     saveUpdateButton->show();
     scaleView();

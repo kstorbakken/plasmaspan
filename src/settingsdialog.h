@@ -5,9 +5,11 @@
 
 #include "appsettings.h"
 
+class QBoxLayout;
 class QComboBox;
 class QCheckBox;
 class QLineEdit;
+class QScrollArea;
 class QSpinBox;
 
 class SettingsDialog final : public QDialog {
@@ -22,6 +24,9 @@ private slots:
     void resetDefaults();
 
 private:
+    void resizeEvent(QResizeEvent *event) override;
+    QScrollArea *scroll;
+    QBoxLayout *sections;
     UserPreferences initialPreferences;
     QCheckBox *closeAfterApply{};
     QCheckBox *onlineWallpapers{};
