@@ -20,6 +20,7 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegion>
@@ -31,10 +32,64 @@
 #include <QSplitter>
 #include <QSet>
 #include <QTextLayout>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <utility>
+
+class LibraryPreview final : public QWidget {
+public:
+    explicit LibraryPreview(QWidget *parent) : QWidget(parent) {
+        setObjectName("setPreview");
+        setMinimumSize(200, 140);
+        renderTimer.setSingleShot(true);
+        connect(&renderTimer, &QTimer::timeout, this, [this] {
+            if (bounds.isEmpty()) return;
+            const auto pixels = (fittedSize() * devicePixelRatioF()).toSize();
+            if (pixels == image.size()) return;
+            image = SetLibrary::preview(set, pixels);
+            update();
+        });
+    }
+
+    void showSet(const WallpaperSet *selected) {
+        set = selected ? *selected : WallpaperSet{};
+        QRect area;
+        for (const auto &screen : std::as_const(set.screens)) area = area.united(screen.cropRect);
+        bounds = area.size();
+        image = {};
+        renderTimer.start(0);
+        update();
+    }
+
+private:
+    QSizeF fittedSize() const {
+        return QSizeF(bounds).scaled(size(), Qt::KeepAspectRatio).expandedTo(QSizeF(1, 1));
+    }
+
+    void resizeEvent(QResizeEvent *) override {
+        // Scale the cached image during a drag, then decode the crops at the new resolution.
+        renderTimer.start(image.isNull() ? 0 : 100);
+    }
+
+    void paintEvent(QPaintEvent *) override {
+        if (image.isNull()) return;
+        QRect target(QPoint(), fittedSize().toSize());
+        target.moveCenter(rect().center());
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawImage(target, image);
+    }
+
+    QTimer renderTimer;
+    WallpaperSet set;
+    QSize bounds;
+    QImage image;
+};
 
 namespace {
+const QSize maximumThumbnail(420, 128);
+
 class LibraryNameDelegate final : public QStyledItemDelegate {
 public:
     explicit LibraryNameDelegate(WallpaperSetList *list) : QStyledItemDelegate(list), list(list) {}
@@ -89,12 +144,12 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     status = new QLabel(this);
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
-    layout->addWidget(status);
     auto *collectionControls = new QHBoxLayout;
     collectionFilter = new QComboBox(this);
     collectionFilter->setObjectName("collectionFilter");
     collectionFilter->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     collectionFilter->setMinimumContentsLength(15);
+    collectionFilter->setMaximumWidth(420);
     collectionControls->addWidget(collectionFilter, 1);
     auto *manage = new QPushButton(tr("Manage collections"), this);
     auto *menu = new QMenu(manage);
@@ -138,6 +193,15 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
         refresh();
     });
     collectionControls->addWidget(removeFromCollection);
+    collectionControls->addStretch();
+    auto *slideshowButton = new QPushButton(tr("Slideshow…"), this);
+    slideshowButton->setObjectName("configureSlideshow");
+    collectionControls->addWidget(slideshowButton);
+    connect(slideshowButton, &QPushButton::clicked, this, [this, root] {
+        SlideshowDialog dialog(this, root);
+        dialog.exec();
+        refresh();
+    });
     layout->addLayout(collectionControls);
     connect(collectionFilter, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
     auto *selectionControls = new QHBoxLayout;
@@ -145,17 +209,11 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     selectAllCheckBox->setObjectName("selectAllSets");
     selectAllCheckBox->setTristate(true);
     selectionControls->addWidget(selectAllCheckBox);
-    selectionControls->addStretch();
-    auto *slideshowButton = new QPushButton(tr("Slideshow…"), this);
-    slideshowButton->setObjectName("configureSlideshow");
-    selectionControls->addWidget(slideshowButton);
-    connect(slideshowButton, &QPushButton::clicked, this, [this, root] {
-        SlideshowDialog dialog(this, root);
-        dialog.exec();
-        refresh();
-    });
+    status->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
+    selectionControls->addWidget(status, 1);
     layout->addLayout(selectionControls);
     auto *splitter = new QSplitter(this);
+    splitter->setChildrenCollapsible(false);
     list = new WallpaperSetList(splitter);
     list->setObjectName("setList");
     list->setIconSize(QSize(120, 70));
@@ -163,11 +221,26 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     list->setUniformRowHeights(false);
     list->setItemDelegateForColumn(WallpaperSetList::Name, new LibraryNameDelegate(list));
     connect(list->header(), &QHeaderView::sectionResized, list, [this](int column) {
-        if (column == WallpaperSetList::Name) list->doItemsLayout();
+        if (column != WallpaperSetList::Name) return;
+        const int width = list->columnWidth(column) - style()->pixelMetric(QStyle::PM_IndicatorWidth) - 16;
+        const int thumbnailWidth = qBound(64, width, maximumThumbnail.width());
+        list->setIconSize(QSize(thumbnailWidth, qMin(maximumThumbnail.height(), thumbnailWidth * 9 / 16)));
+        list->doItemsLayout();
     }, Qt::QueuedConnection);
     list->sortBy(WallpaperSetList::DateAdded, Qt::DescendingOrder);
     auto *panel = new QWidget(splitter);
     auto *panelLayout = new QVBoxLayout(panel);
+    panelLayout->setContentsMargins(6, 0, 0, 0);
+    auto *heading = new QHBoxLayout;
+    setName = new QLabel(panel);
+    setName->setTextFormat(Qt::PlainText);
+    setName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    setName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    auto titleFont = setName->font();
+    titleFont.setBold(true);
+    setName->setFont(titleFont);
+    heading->addWidget(setName, 1);
+    panelLayout->addLayout(heading);
     layoutNotice = new QLabel(panel);
     layoutNotice->setObjectName("setLayoutNotice");
     layoutNotice->setTextFormat(Qt::PlainText);
@@ -177,16 +250,17 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     recropButton->setObjectName("recropSet");
     recropButton->setToolTip(tr("Open the original image in the editor with this set's saved framing."));
     recropButton->setAutoDefault(false);
-    panelLayout->addWidget(recropButton, 0, Qt::AlignLeading);
+    heading->addWidget(recropButton);
     connect(recropButton, &QPushButton::clicked, this, &SetLibraryDialog::openSourceForRecrop);
-    previewLabel = new QLabel(panel);
-    previewLabel->setAlignment(Qt::AlignCenter);
-    previewLabel->setMinimumHeight(180);
-    panelLayout->addWidget(previewLabel);
-    details = new QPlainTextEdit(panel);
+    auto *previewSplitter = new QSplitter(Qt::Vertical, panel);
+    previewSplitter->setChildrenCollapsible(false);
+    preview = new LibraryPreview(previewSplitter);
+    details = new QPlainTextEdit(previewSplitter);
     details->setReadOnly(true);
-    panelLayout->addWidget(details);
-    splitter->setStretchFactor(1, 1);
+    details->document()->setDocumentMargin(8);
+    previewSplitter->setSizes({600, 260});
+    panelLayout->addWidget(previewSplitter, 1);
+    splitter->setSizes({320, 640});
     layout->addWidget(splitter, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     applyButton = buttons->addButton(tr("Reapply"), QDialogButtonBox::ActionRole);
@@ -373,7 +447,7 @@ void SetLibraryDialog::refresh(const QString &selectedId, const QString &collect
     const QIcon warningIcon(warning.pixmap(iconSize, iconSize));
     QTreeWidgetItem *selected = nullptr;
     for (const auto &set : entries) {
-        auto *item = list->addSet(set, libraryThumbnail(set, list->iconSize()),
+        auto *item = list->addSet(set, libraryThumbnail(set, maximumThumbnail),
                                   checked.contains(set.id) ? Qt::Checked : Qt::Unchecked);
         if (set.problem.isEmpty() && !SetLibrary::matchesMonitorLayout(set, monitors, monitorPreferences)) {
             layoutMismatches.insert(set.id);
@@ -399,7 +473,9 @@ void SetLibraryDialog::refresh(const QString &selectedId, const QString &collect
 void SetLibraryDialog::select() {
     const auto *selected = actionSet({WallpaperSetList::setId(list->currentItem())});
     details->clear();
-    previewLabel->clear();
+    preview->showSet(selected);
+    setName->setText(selected ? selected->name : QString());
+    setName->setToolTip(setName->text());
     const bool layoutChanged = selected && layoutMismatches.contains(selected->id);
     layoutNotice->setVisible(layoutChanged);
     recropButton->setVisible(selected && selected->problem.isEmpty());
@@ -414,11 +490,10 @@ void SetLibraryDialog::select() {
             ? tr("Saved crops use a different monitor layout. Re-crop the original image to update the set.")
             : tr("Saved crops use a different monitor layout. Locate the original image to re-crop and update the set."));
     }
-    previewLabel->setPixmap(QPixmap::fromImage(SetLibrary::preview(set, QSize(480, 200))));
     const auto &m = set.manifest;
     const auto date = QDateTime::fromString(m.value("createdAt").toString(), Qt::ISODateWithMs);
-    QString text = tr("%1\nSource: %2\nCreated: %3\nLast apply result: %4\n")
-        .arg(set.name, m.value("sourcePath").toString(m.value("sourceName").toString()),
+    QString text = tr("Source: %1\nCreated: %2\nLast apply result: %3\n")
+        .arg(m.value("sourcePath").toString(m.value("sourceName").toString()),
              date.isValid() ? date.toLocalTime().toString(Qt::TextDate) : tr("Unknown"),
              m.value("status").toString());
     QStringList names;
@@ -429,7 +504,7 @@ void SetLibraryDialog::select() {
     if (!m.value("error").toString().isEmpty()) text += '\n' + m.value("error").toString() + '\n';
     for (int i = 0; i < set.screens.size(); ++i) {
         const auto &s = set.screens[i];
-        text += tr("\nScreen %1 — %2\nLayout: %3 × %4 at (%5, %6)\nCrop: %7 × %8 at (%9, %10)\nFile: %11\n")
+        text += tr("\nScreen %1 — %2     Layout: %3 × %4 at (%5, %6)     Crop: %7 × %8 at (%9, %10)\nFile: %11\n")
             .arg(s.number).arg(s.name).arg(s.desktopGeometry.width()).arg(s.desktopGeometry.height())
             .arg(s.desktopGeometry.x()).arg(s.desktopGeometry.y()).arg(s.cropRect.width()).arg(s.cropRect.height())
             .arg(s.cropRect.x()).arg(s.cropRect.y()).arg(set.paths.value(i));

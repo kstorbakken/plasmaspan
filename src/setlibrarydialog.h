@@ -7,6 +7,7 @@
 class QComboBox;
 class QAction;
 class WallpaperSetList;
+class LibraryPreview;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -33,7 +34,8 @@ private:
     QString recropSource;
     WallpaperSet recropSet;
     WallpaperSetList *list;
-    QLabel *previewLabel;
+    LibraryPreview *preview;
+    QLabel *setName;
     QLabel *status;
     QLabel *layoutNotice;
     QPushButton *recropButton;

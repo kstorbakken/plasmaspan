@@ -124,7 +124,9 @@ and preview duration.
 ## Saved wallpaper sets
 
 Use <kbd>Library</kbd> to browse saved sets. Click **Name** or **Date Added** to
-sort the list. Select a set to see its preview, source image path,
+sort the list. Drag the divider beside the list to resize the thumbnails, or
+drag the divider below the preview to give the image or its details more room.
+Select a set to see its preview, source image path,
 creation time, monitor layout, crop mappings, and generated file paths. Reapply
 uses the saved crops when the desktop display arrangement and resolutions match.
 Export saves a set's existing crops using

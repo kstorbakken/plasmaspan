@@ -15,6 +15,7 @@
 #include <QImageReader>
 #include <QGraphicsScene>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QJsonDocument>
@@ -147,6 +148,7 @@ private slots:
     void lockScreenCrossfadesPublishedCrops();
     void libraryHandlesBrokenSets();
     void libraryDialogShowsSets();
+    void libraryResizesListAndPreview();
     void libraryRecropsFromSource_data();
     void libraryRecropsFromSource();
     void automaticRecropRestoresSavedPanorama();
@@ -1655,13 +1657,63 @@ void SplitImageTest::libraryDialogShowsSets() {
     multiple.resize(1250, 580);
     splitter->setSizes({850, 390});
     QCoreApplication::processEvents();
-    const int wideHeight = list->visualItemRect(longName).height();
-    QVERIFY(wideHeight > 0);
+    auto *shortName = list->topLevelItem(0);
+    // Compare rows with the same thumbnail size to isolate name wrapping.
+    const auto extraHeight = [&] {
+        return list->visualItemRect(longName).height() - list->visualItemRect(shortName).height();
+    };
+    QTRY_COMPARE(extraHeight(), 0);
     splitter->setSizes({230, 1010});
-    QTRY_VERIFY(list->visualItemRect(longName).height() > wideHeight);
+    QTRY_VERIFY(extraHeight() > 0);
     QCOMPARE(longName->text(0), greenName);
     splitter->setSizes({850, 390});
-    QTRY_COMPARE(list->visualItemRect(longName).height(), wideHeight);
+    QTRY_COMPARE(extraHeight(), 0);
+}
+
+void SplitImageTest::libraryResizesListAndPreview() {
+    QTemporaryDir root;
+    QImage source(1920, 360, QImage::Format_RGB32);
+    QPainter painter(&source);
+    QList<ScreenCrop> screens;
+    const QList<QColor> colors{Qt::red, Qt::green, Qt::blue};
+    for (int i = 0; i < colors.size(); ++i) {
+        const QRect panel(i * 640, 0, 640, 360);
+        painter.fillRect(panel, colors[i]);
+        screens.append({QString::number(i), i + 1, panel, panel});
+    }
+    painter.end();
+    QVERIFY(OutputService::saveManaged(source, source.size(), screens, "panorama.png", {}, root.path()).success);
+    SetLibraryDialog dialog(nullptr, root.path());
+    dialog.show();
+    auto *list = dialog.findChild<WallpaperSetList *>("setList");
+    auto *preview = dialog.findChild<QWidget *>("setPreview");
+    auto *details = dialog.findChild<QPlainTextEdit *>();
+    QVERIFY(list && preview && details);
+    QCoreApplication::processEvents();
+    const auto initial = dialog.size();
+    const auto initialWidth = list->width();
+    const auto initialIcon = list->iconSize();
+    const auto initialPreview = preview->size();
+    dialog.resize(1920, 1010);
+    QTRY_VERIFY(list->width() > initialWidth && list->iconSize().width() > initialIcon.width());
+    QVERIFY(preview->width() > 1000 && preview->height() > details->height());
+    const auto showsPanorama = [&] {
+        const auto image = preview->grab().toImage();
+        const int y = image.height() / 2;
+        return image.pixelColor(10, y) == colors.first()
+            && image.pixelColor(image.width() / 2, y) == colors[1]
+            && image.pixelColor(image.width() - 10, y) == colors.last()
+            && image.pixelColor(image.width() / 2, 0) != colors[1];
+    };
+    QTRY_VERIFY(showsPanorama());
+    auto *vertical = qobject_cast<QSplitter *>(preview->parentWidget());
+    QVERIFY(vertical && vertical->orientation() == Qt::Vertical);
+    vertical->setSizes({400, 400});
+    QTRY_VERIFY(qAbs(preview->height() - details->height()) <= 1);
+    dialog.resize(initial);
+    QTRY_COMPARE(dialog.size(), initial);
+    QVERIFY(preview->width() <= initialPreview.width() + 1);
+    QTRY_VERIFY(showsPanorama());
 }
 
 void SplitImageTest::libraryRecropsFromSource_data() {
