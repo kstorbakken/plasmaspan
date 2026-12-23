@@ -22,6 +22,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRegion>
 #include <QStyle>
@@ -32,9 +33,11 @@
 #include <QSplitter>
 #include <QSet>
 #include <QTextLayout>
+#include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 class LibraryPreview final : public QWidget {
@@ -209,6 +212,22 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     selectAllCheckBox->setObjectName("selectAllSets");
     selectAllCheckBox->setTristate(true);
     selectionControls->addWidget(selectAllCheckBox);
+    recropOutdatedButton = new QPushButton(this);
+    recropOutdatedButton->setObjectName("recropOutdatedSets");
+    recropOutdatedButton->setAutoDefault(false);
+    recropOutdatedButton->setToolTip(tr("Update all outdated sets in this list for the current monitors."));
+    selectionControls->addWidget(recropOutdatedButton);
+    connect(recropOutdatedButton, &QPushButton::clicked, this, [this] { recropSets(RecropMode::SavedFraming); });
+    batchActionsButton = new QPushButton(tr("Batch Actions"), this);
+    batchActionsButton->setObjectName("batchActions");
+    batchActionsButton->setAutoDefault(false);
+    auto *batchMenu = new QMenu(batchActionsButton);
+    batchActionsButton->setMenu(batchMenu);
+    recropCheckedAction = batchMenu->addAction(QString(), this, [this] { recropSets(RecropMode::SavedFraming); });
+    batchMenu->addSeparator();
+    batchMenu->addAction(tr("Stretch Across Screens…"), this, [this] { recropSets(RecropMode::Stretch); });
+    batchMenu->addAction(tr("Fill Panorama…"), this, [this] { recropSets(RecropMode::Panorama); });
+    selectionControls->addWidget(batchActionsButton);
     status->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
     selectionControls->addWidget(status, 1);
     layout->addLayout(selectionControls);
@@ -530,6 +549,103 @@ void SetLibraryDialog::openSourceForRecrop() {
     accept();
 }
 
+QSet<QString> SetLibraryDialog::outdatedIds(const QStringList &checked) const {
+    if (checked.isEmpty()) return layoutMismatches;
+    return QSet<QString>(checked.cbegin(), checked.cend()).intersect(layoutMismatches);
+}
+
+void SetLibraryDialog::recropSets(RecropMode mode) {
+    const auto checked = checkedIds();
+    const auto ids = mode == RecropMode::SavedFraming
+        ? outdatedIds(checked) : QSet<QString>(checked.cbegin(), checked.cend());
+    if (ids.isEmpty()) return;
+    QList<WallpaperSet> targets;
+    for (const auto &set : std::as_const(entries))
+        if (ids.contains(set.id)) targets.append(set);
+    QString title, description, confirm;
+    switch (mode) {
+    case RecropMode::SavedFraming:
+        title = tr("Re-crop for Current Monitors");
+        description = tr("Full images and panoramas will fit the new layout. Custom crops keep their saved framing. "
+                         "Sets that need manual review will be skipped. Your current wallpaper won't change.");
+        confirm = tr("Re-crop");
+        break;
+    case RecropMode::Stretch:
+        title = tr("Stretch Across Screens");
+        description = tr("This replaces saved framing, even for up-to-date sets. Each original image will stretch "
+                         "to the outer edges of the layout, which can change its proportions.");
+        confirm = tr("Stretch");
+        break;
+    case RecropMode::Panorama:
+        title = tr("Fill Panorama");
+        description = tr("This replaces saved framing, even for up-to-date sets. Each original image will be "
+                         "centered and cropped to fill the layout while keeping its proportions.");
+        confirm = tr("Fill Panorama");
+        break;
+    }
+    QString prompt;
+    if (targets.size() == 1)
+        prompt = tr("Re-crop “%1” for the current monitors?").arg(targets.first().name);
+    else if (mode != RecropMode::SavedFraming)
+        prompt = tr("Replace the saved crops for all %1 checked sets?").arg(targets.size());
+    else if (checked.isEmpty())
+        prompt = tr("Re-crop all %1 outdated sets in this list for the current monitors?").arg(targets.size());
+    else
+        prompt = tr("Re-crop the %1 outdated sets you checked for the current monitors?").arg(targets.size());
+    QMessageBox question(QMessageBox::Question, title, prompt,
+                         QMessageBox::Yes | QMessageBox::Cancel, this);
+    question.setTextFormat(Qt::PlainText);
+    question.setInformativeText(description);
+    question.button(QMessageBox::Yes)->setText(confirm);
+    question.setDefaultButton(QMessageBox::Cancel);
+    if (question.exec() != QMessageBox::Yes) return;
+
+    const auto monitors = MonitorLayout::connectedMonitors();
+    const auto calibration = AppSettings::loadMonitors();
+    const auto preferences = AppSettings::load();
+    int updated = 0;
+    QStringList problems;
+    {
+        QProgressDialog progress(tr("Re-cropping wallpaper sets…"), tr("Cancel"), 0, targets.size(), this);
+        progress.setWindowTitle(title);
+        progress.setValue(0);
+        // Process one source at a time and finish any active replacement before stopping.
+        std::unique_ptr<QThread> worker(QThread::create([&] {
+            for (int i = 0; i < targets.size(); ++i) {
+                if (QThread::currentThread()->isInterruptionRequested()) break;
+                const auto &set = targets.at(i);
+                QMetaObject::invokeMethod(&progress, [&progress, i] {
+                    progress.setLabelText(tr("Re-cropping set %1 of %2…").arg(i + 1).arg(progress.maximum()));
+                    progress.setValue(i);
+                }, Qt::QueuedConnection);
+                const auto result = SetLibrary::recrop(set, monitors, calibration,
+                                                       preferences.outputFormat, preferences.jpegQuality, mode);
+                if (result.success) ++updated;
+                else problems.append(tr("%1: %2").arg(set.name, result.message));
+            }
+        }));
+        connect(worker.get(), &QThread::finished, &progress, &QDialog::accept);
+        worker->start();
+        if (progress.exec() == QDialog::Rejected) worker->requestInterruption();
+        worker->wait();
+    }
+    refresh();
+    QString summary = tr("Updated %1 of %2 sets.").arg(updated).arg(targets.size());
+    if (targets.size() == 1)
+        summary = updated ? tr("Updated the saved crops.") : tr("The saved crops were not updated.");
+    if (updated + problems.size() < targets.size())
+        summary += tr(" Re-cropping was canceled. Completed updates were kept.");
+    status->setText(summary);
+    if (!problems.isEmpty()) {
+        QMessageBox warning(QMessageBox::Warning, tr("Some sets were not updated"), summary,
+                            QMessageBox::Ok, this);
+        warning.setInformativeText(tr("See details for each skipped set. Use Re-crop Original "
+                                      "to locate an original image or review the framing."));
+        warning.setDetailedText(problems.join('\n'));
+        warning.exec();
+    }
+}
+
 QStringList SetLibraryDialog::checkedIds() const {
     return list->setIds(true);
 }
@@ -558,7 +674,14 @@ void SetLibraryDialog::applyLockScreen() {
 }
 
 void SetLibraryDialog::updateBulkControls() {
-    const int checked = checkedIds().size();
+    const auto checkedSets = checkedIds();
+    const int checked = checkedSets.size();
+    const int outdated = outdatedIds(checkedSets).size();
+    batchActionsButton->setVisible(checked > 0);
+    recropCheckedAction->setEnabled(checked > 0 && outdated > 0);
+    recropCheckedAction->setText(tr("Re-crop for Current Monitors (%1 outdated)…").arg(outdated));
+    recropOutdatedButton->setVisible(checked == 0 && outdated > 0);
+    recropOutdatedButton->setText(tr("Re-crop Outdated Sets (%1)…").arg(outdated));
     const QStringList ids = actionIds();
     const QSignalBlocker blocker(selectAllCheckBox);
     selectAllCheckBox->setEnabled(list->topLevelItemCount() > 0);

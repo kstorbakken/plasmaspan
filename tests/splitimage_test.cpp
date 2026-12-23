@@ -153,6 +153,7 @@ private slots:
     void libraryRecropsFromSource();
     void automaticRecropRestoresSavedPanorama();
     void automaticRecropCoversRecalibratedLayout();
+    void libraryRecropsOutdatedSetsInBulk();
     void replacingSetHandlesConflictsAndKeepsPreviousFiles();
     void physicalLayoutCompensatesForPixelDensity();
     void physicalMeasurementsHandleRotationAndInvalidData();
@@ -1954,6 +1955,162 @@ void SplitImageTest::automaticRecropCoversRecalibratedLayout() {
         for (int i = 0; i < set.screens.size(); ++i)
             QCOMPARE(QImage(set.paths[i]).convertToFormat(expected.format()), expected.copy(expectedScreens[i].cropRect));
     }
+}
+
+void SplitImageTest::libraryRecropsOutdatedSetsInBulk() {
+    QTemporaryDir folder;
+    const auto monitors = MonitorLayout::connectedMonitors();
+    const auto calibration = AppSettings::loadMonitors();
+    SetLibrary library(folder.path());
+    const auto save = [&](const QString &name, Qt::GlobalColor color, bool outdated = true) {
+        QImage source(320, 240, QImage::Format_RGB32);
+        source.fill(color);
+        QPainter painter(&source);
+        painter.fillRect(0, 0, 80, 60, Qt::black);
+        painter.end();
+        const auto path = folder.filePath(name);
+        QImage rendered;
+        QList<ScreenCrop> screens;
+        if (!source.save(path) || !BatchSplitter::prepare(source, monitors, calibration, BatchLayout::Centered,
+                                                         &rendered, &screens).success) return QString();
+        if (outdated) screens[0].desktopGeometry.translate(100000, 0);
+        const auto result = OutputService::saveManaged(rendered, source.size(), screens, name, path, folder.path());
+        return result.success ? QFileInfo(result.manifestPath).dir().dirName() : QString();
+    };
+    const auto first = save("first.png", Qt::red);
+    const auto second = save("second.png", Qt::green);
+    const auto third = save("third.png", Qt::magenta);
+    const auto missing = save("missing.png", Qt::blue);
+    const auto current = save("current.png", Qt::yellow, false);
+    const auto outside = save("outside.png", Qt::cyan);
+    QCOMPARE(library.sets().size(), 6);
+    QVERIFY(QFile::remove(folder.filePath("missing.png")));
+    QVERIFY(library.rename(first, "Favorite").success);
+    const QStringList members{first, second, third, missing, current};
+    Collections collections(folder.path());
+    QVERIFY(collections.create("Test", members).success);
+    const auto load = [&](const QString &id) {
+        WallpaperSet set;
+        library.load(id, &set);
+        return set;
+    };
+    const auto before = load(first);
+    const auto unchanged = load(current);
+    const auto unavailable = load(missing);
+    const auto hidden = load(outside);
+    SetLibraryDialog dialog(nullptr, folder.path());
+    dialog.show();
+    auto *list = dialog.findChild<WallpaperSetList *>("setList");
+    auto *button = dialog.findChild<QPushButton *>("recropOutdatedSets");
+    auto *batch = dialog.findChild<QPushButton *>("batchActions");
+    auto *filter = dialog.findChild<QComboBox *>("collectionFilter");
+    QVERIFY(list && button && filter && batch && batch->menu());
+    QVERIFY(!batch->isVisible());
+    auto actions = batch->menu()->actions();
+    actions.removeIf([](QAction *action) { return action->isSeparator(); });
+    QCOMPARE(actions.size(), 3);
+    auto *recrop = actions[0];
+    auto *stretch = actions[1];
+    auto *panorama = actions[2];
+    QVERIFY(recrop->text().startsWith("Re-crop for Current Monitors"));
+    QVERIFY(stretch->text().startsWith("Stretch Across Screens"));
+    QVERIFY(panorama->text().startsWith("Fill Panorama"));
+    QVERIFY(button->isVisible() && button->text().contains("(5)"));
+    filter->setCurrentIndex(filter->findData("Test"));
+    QVERIFY(button->text().contains("(4)"));
+    const auto item = [&](const QString &id) -> QTreeWidgetItem * {
+        for (int i = 0; i < list->topLevelItemCount(); ++i)
+            if (WallpaperSetList::setId(list->topLevelItem(i)) == id) return list->topLevelItem(i);
+        return nullptr;
+    };
+    QVERIFY(item(first) && item(second) && item(current) && item(missing));
+    list->setCurrentItem(item(current));
+    item(current)->setCheckState(0, Qt::Checked);
+    QVERIFY(batch->isVisible() && !button->isVisible());
+    QVERIFY(!recrop->isEnabled() && stretch->isEnabled() && panorama->isEnabled());
+    item(first)->setCheckState(0, Qt::Checked);
+    item(second)->setCheckState(0, Qt::Checked);
+    QVERIFY(recrop->isEnabled() && recrop->text().contains("(2 outdated)"));
+
+    bool confirm = false;
+    QString details;
+    QTimer respond;
+    connect(&respond, &QTimer::timeout, &dialog, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) return;
+        if (box->icon() == QMessageBox::Question)
+            box->button(confirm ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+        else {
+            details = box->detailedText();
+            box->accept();
+        }
+    });
+    respond.start(5);
+    recrop->trigger();
+    QCOMPARE(load(first).manifest, before.manifest);
+    confirm = true;
+    recrop->trigger();
+    QVERIFY(details.isEmpty());
+    QVERIFY(dialog.isVisible());
+    QVERIFY(SetLibrary::matchesMonitorLayout(load(first), monitors, calibration));
+    QVERIFY(SetLibrary::matchesMonitorLayout(load(second), monitors, calibration));
+    QVERIFY(!SetLibrary::matchesMonitorLayout(load(third), monitors, calibration));
+    QCOMPARE(load(first).name, before.name);
+    QCOMPARE(load(first).manifest.value("createdAt"), before.manifest.value("createdAt"));
+    QCOMPARE(load(current).manifest, unchanged.manifest);
+    QVERIFY(item(first)->icon(WallpaperSetList::DateAdded).isNull());
+    QVERIFY(!recrop->isEnabled());
+    for (int i = 0; i < list->topLevelItemCount(); ++i) list->topLevelItem(i)->setCheckState(0, Qt::Unchecked);
+    QVERIFY(!batch->isVisible() && button->isVisible() && button->text().contains("(2)"));
+    button->click();
+    QVERIFY(details.contains("missing.png"));
+    QVERIFY(SetLibrary::matchesMonitorLayout(load(third), monitors, calibration));
+    QCOMPARE(load(missing).manifest, unavailable.manifest);
+    QCOMPARE(load(outside).manifest, hidden.manifest);
+    QCOMPARE(filter->currentData().toString(), "Test");
+    QCOMPARE(library.sets().size(), 6);
+
+    // A previous update can already match the monitors while leaving strips at the edges.
+    const auto untouched = load(third);
+    item(first)->setCheckState(0, Qt::Checked);
+    item(second)->setCheckState(0, Qt::Checked);
+    QVERIFY(batch->isVisible() && !recrop->isEnabled());
+    details.clear();
+    stretch->trigger();
+    QVERIFY(details.isEmpty());
+    for (const auto &id : {first, second}) {
+        const auto set = load(id);
+        const QImage source(set.manifest.value("sourcePath").toString());
+        const auto framing = SetLibrary::framing(set, source);
+        QRectF bounds;
+        for (const auto &panel : MonitorLayout::rectangles(monitors, calibration)) bounds = bounds.united(panel);
+        QCOMPARE(framing.renderedSize, bounds.size().toSize());
+        QCOMPARE(framing.cropBounds, QRectF(QPointF(), framing.renderedSize));
+        QVERIFY(framing.panoramaSize.isEmpty());
+    }
+    const auto stretched = load(first);
+    confirm = false;
+    panorama->trigger();
+    QCOMPARE(load(first).manifest, stretched.manifest);
+    confirm = true;
+    panorama->trigger();
+    QVERIFY(details.isEmpty());
+    for (const auto &id : {first, second}) {
+        const auto set = load(id);
+        const QImage source(set.manifest.value("sourcePath").toString());
+        QImage expected;
+        QList<ScreenCrop> screens;
+        QVERIFY(BatchSplitter::prepare(source, monitors, calibration, BatchLayout::Panorama,
+                                       &expected, &screens).success);
+        QCOMPARE(SetLibrary::framing(set, source).panoramaSize, expected.size());
+        QCOMPARE(set.screens.size(), screens.size());
+        for (int i = 0; i < screens.size(); ++i) {
+            QCOMPARE(set.screens[i].cropRect, screens[i].cropRect);
+            QCOMPARE(QImage(set.paths[i]).convertToFormat(expected.format()), expected.copy(screens[i].cropRect));
+        }
+    }
+    QCOMPARE(load(third).manifest, untouched.manifest);
+    QCOMPARE(load(current).manifest, unchanged.manifest);
 }
 
 void SplitImageTest::replacingSetHandlesConflictsAndKeepsPreviousFiles() {

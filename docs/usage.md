@@ -134,7 +134,27 @@ the configured export folder, filename template, and collision handling, without
 reopening or recropping the source. Renaming changes the library label.
 
 A warning icon marks sets whose saved crops differ from your current monitor
-layout or calibration.
+layout or calibration. To update them together, choose **All sets**, leave the
+checkboxes clear, and click **Re-crop Outdated Sets**. You can also filter
+by collection. To update specific sets, check them and choose **Batch Actions
+→ Re-crop for Current Monitors**. The count includes only outdated sets.
+
+Confirm once to replace the crops in place. Sets that used the full image
+stretch to the new layout. Full panoramas are rendered again from the original
+at the new aspect ratio. Custom crops keep their saved framing.
+Canceling keeps completed updates. If an original is missing
+or the saved framing cannot be verified, the set stays unchanged. Open the
+details in the results dialog to see which sets need attention.
+
+To change the framing of several sets at once, check them and open **Batch
+Actions**. Both options below replace the framing of every checked set,
+including up-to-date sets, and preserve monitor offsets and gaps.
+
+- **Stretch Across Screens** fits the entire original image to the outer edges
+  of the layout. This can change the image's proportions. Use it if an earlier
+  update left unwanted strips outside the monitor outlines.
+- **Fill Panorama** keeps the original proportions, centers the image, and
+  trims excess content from the sides or the top and bottom.
 
 To edit a set, select it and click **Re-crop Original** above the preview.
 This opens the original image directly in the editor with your saved framing,
