@@ -12,8 +12,32 @@ permissions:
   contents: read
 
 jobs:
+  neon:
+    name: Select pinned KDE neon image
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      image: ${{ steps.select.outputs.image }}
+    steps:
+      - id: select
+        shell: bash
+        run: |
+          set -euo pipefail
+          digest=sha256:4f7fe31fa7f26bed4ed7ac6ac492638b1a6fb3dd975fc42cee0a0ac057cc8272
+          mirror=ghcr.io/kstorbakken/plasmaspan-neon
+          upstream=invent-registry.kde.org/neon/docker-images/plasma
+          # Pull requests from forks must be able to read the image anonymously.
+          if timeout 45 docker buildx imagetools inspect "$mirror@$digest" >/dev/null; then
+            image="$mirror@$digest"
+          else
+            echo "::warning::Mirror unavailable. Trying the same digest at KDE."
+            image="$upstream@$digest"
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.target }}
+    needs: neon
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
     defaults:
@@ -49,7 +73,7 @@ jobs:
               qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland systemd
           - target: appimage
             # KDE neon supplies KF6 on the existing Ubuntu 24.04 AppImage base.
-            image: invent-registry.kde.org/neon/docker-images/plasma:user
+            image: ${{ needs.neon.outputs.image }}
             generator: ""
             install: >-
               sudo apt-get update && sudo apt-get install --yes --no-install-recommends
