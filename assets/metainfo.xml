@@ -56,6 +56,14 @@
     </screenshots>
     
     <releases>
+        <release version="1.9.1" date="2026-12-23">
+            <url type="details">https://github.com/kstorbakken/plasmaspan/releases/tag/v1.9.1</url>
+            <description>
+                <p>Replacing a wallpaper set or re-cropping several sets now removes unused old crops after saving the new ones.</p>
+                <p>If Plasma still uses a crop or its status is unknown, PlasmaSpan keeps the file and checks again when you replace or reapply that set.</p>
+            </description>
+        </release>
+
         <release version="1.9.0" date="2026-12-23">
             <url type="details">https://github.com/kstorbakken/plasmaspan/releases/tag/v1.9.0</url>
             <description>
