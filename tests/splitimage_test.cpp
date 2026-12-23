@@ -32,6 +32,9 @@
 #include <QSaveFile>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QScrollArea>
+#include <QLineEdit>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -1016,8 +1019,29 @@ void SplitImageTest::persistsOutputSettings() {
 
 void SplitImageTest::outputSettingsDialogHasRoomyDefaultSize() {
     SettingsDialog dialog(UserPreferences{});
-    QCOMPARE(dialog.size(), QSize(650, 430));
-    QCOMPARE(dialog.minimumSize(), QSize(560, 360));
+    dialog.show();
+    const auto original = dialog.size();
+    auto *scroll = dialog.findChild<QScrollArea *>();
+    auto *folder = dialog.findChild<QLineEdit *>("libraryDirectory");
+    auto *duration = dialog.findChild<QSpinBox *>("previewSeconds");
+    auto *buttons = dialog.findChild<QDialogButtonBox *>();
+    QVERIFY(scroll && folder && duration && buttons);
+    QTRY_VERIFY(!scroll->verticalScrollBar()->isVisible());
+    QTRY_VERIFY(!scroll->horizontalScrollBar()->isVisible());
+    const int initialWidth = folder->width();
+    dialog.resize(1920, 1000);
+    QTRY_VERIFY(folder->width() >= initialWidth);
+    QVERIFY(folder->width() < dialog.width() / 2);
+    QVERIFY(!scroll->verticalScrollBar()->isVisible());
+    QVERIFY(duration->mapTo(&dialog, QPoint()).x() > dialog.width() / 2);
+    duration->setValue(27);
+    dialog.resize(dialog.minimumSize());
+    QTRY_VERIFY(scroll->verticalScrollBar()->isVisible());
+    QTRY_VERIFY(!scroll->horizontalScrollBar()->isVisible());
+    QVERIFY(dialog.rect().contains(buttons->mapTo(&dialog, buttons->rect().bottomRight())));
+    dialog.resize(original);
+    QTRY_VERIFY(!scroll->verticalScrollBar()->isVisible());
+    QCOMPARE(dialog.preferences().previewSeconds, 27);
 }
 
 void SplitImageTest::plasmaSpanIdentity() {

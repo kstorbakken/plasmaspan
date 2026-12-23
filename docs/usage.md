@@ -107,7 +107,7 @@ Automatic format keeps PNG sources lossless, uses high-quality JPEG for other
 opaque sources, and always uses PNG when transparency is present. The source image
 is never modified.
 
-Uncheck **Close the app after successfully applying a wallpaper set** to keep
+Uncheck **Close after applying wallpaper** to keep
 the window open after applying a desktop or lock screen wallpaper from the editor.
 Closing after applying is enabled by default.
 
