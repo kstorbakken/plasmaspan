@@ -3,6 +3,7 @@
 
 #include "slideshow.h"
 #include <QDialog>
+class QBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -16,6 +17,9 @@ public:
                              const QString &configFile = {}, SlideshowScheduler *scheduler = nullptr);
     void reject() override;
 private:
+    void resizeEvent(QResizeEvent *event) override;
+    QBoxLayout *content;
+    QWidget *previewPanel;
     Slideshow slideshow;
     SystemdSlideshowScheduler systemScheduler;
     SlideshowScheduler *scheduler;

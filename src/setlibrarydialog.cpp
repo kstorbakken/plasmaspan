@@ -4,7 +4,7 @@
 #include "appsettings.h"
 #include "slideshowdialog.h"
 #include "wallpapersetlist.h"
-#include <QBitmap>
+#include "librarypreview.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QMenu>
@@ -20,11 +20,9 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressDialog>
 #include <QPushButton>
-#include <QRegion>
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
@@ -34,65 +32,12 @@
 #include <QSet>
 #include <QTextLayout>
 #include <QThread>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <memory>
 #include <utility>
 
-class LibraryPreview final : public QWidget {
-public:
-    explicit LibraryPreview(QWidget *parent) : QWidget(parent) {
-        setObjectName("setPreview");
-        setMinimumSize(200, 140);
-        renderTimer.setSingleShot(true);
-        connect(&renderTimer, &QTimer::timeout, this, [this] {
-            if (bounds.isEmpty()) return;
-            const auto pixels = (fittedSize() * devicePixelRatioF()).toSize();
-            if (pixels == image.size()) return;
-            image = SetLibrary::preview(set, pixels);
-            update();
-        });
-    }
-
-    void showSet(const WallpaperSet *selected) {
-        set = selected ? *selected : WallpaperSet{};
-        QRect area;
-        for (const auto &screen : std::as_const(set.screens)) area = area.united(screen.cropRect);
-        bounds = area.size();
-        image = {};
-        renderTimer.start(0);
-        update();
-    }
-
-private:
-    QSizeF fittedSize() const {
-        return QSizeF(bounds).scaled(size(), Qt::KeepAspectRatio).expandedTo(QSizeF(1, 1));
-    }
-
-    void resizeEvent(QResizeEvent *) override {
-        // Scale the cached image during a drag, then decode the crops at the new resolution.
-        renderTimer.start(image.isNull() ? 0 : 100);
-    }
-
-    void paintEvent(QPaintEvent *) override {
-        if (image.isNull()) return;
-        QRect target(QPoint(), fittedSize().toSize());
-        target.moveCenter(rect().center());
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawImage(target, image);
-    }
-
-    QTimer renderTimer;
-    WallpaperSet set;
-    QSize bounds;
-    QImage image;
-};
-
 namespace {
-const QSize maximumThumbnail(420, 128);
-
 class LibraryNameDelegate final : public QStyledItemDelegate {
 public:
     explicit LibraryNameDelegate(WallpaperSetList *list) : QStyledItemDelegate(list), list(list) {}
@@ -130,13 +75,6 @@ private:
 
     const WallpaperSetList *list;
 };
-
-QIcon libraryThumbnail(const WallpaperSet &set, const QSize &size) {
-    const auto preview = QPixmap::fromImage(SetLibrary::preview(set, size));
-    const QRect content = QRegion(preview.mask()).boundingRect();
-    if (content.isEmpty()) return QIcon(preview);
-    return QIcon(preview.copy(content.adjusted(0, -4, 0, 4).intersected(preview.rect())));
-}
 }
 
 SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
@@ -242,8 +180,8 @@ SetLibraryDialog::SetLibraryDialog(QWidget *parent, const QString &root)
     connect(list->header(), &QHeaderView::sectionResized, list, [this](int column) {
         if (column != WallpaperSetList::Name) return;
         const int width = list->columnWidth(column) - style()->pixelMetric(QStyle::PM_IndicatorWidth) - 16;
-        const int thumbnailWidth = qBound(64, width, maximumThumbnail.width());
-        list->setIconSize(QSize(thumbnailWidth, qMin(maximumThumbnail.height(), thumbnailWidth * 9 / 16)));
+        const int thumbnailWidth = qBound(64, width, LibraryPreview::maximumThumbnail.width());
+        list->setIconSize(QSize(thumbnailWidth, qMin(LibraryPreview::maximumThumbnail.height(), thumbnailWidth * 9 / 16)));
         list->doItemsLayout();
     }, Qt::QueuedConnection);
     list->sortBy(WallpaperSetList::DateAdded, Qt::DescendingOrder);
@@ -466,7 +404,7 @@ void SetLibraryDialog::refresh(const QString &selectedId, const QString &collect
     const QIcon warningIcon(warning.pixmap(iconSize, iconSize));
     QTreeWidgetItem *selected = nullptr;
     for (const auto &set : entries) {
-        auto *item = list->addSet(set, libraryThumbnail(set, maximumThumbnail),
+        auto *item = list->addSet(set, LibraryPreview::thumbnail(set),
                                   checked.contains(set.id) ? Qt::Checked : Qt::Unchecked);
         if (set.problem.isEmpty() && !SetLibrary::matchesMonitorLayout(set, monitors, monitorPreferences)) {
             layoutMismatches.insert(set.id);
