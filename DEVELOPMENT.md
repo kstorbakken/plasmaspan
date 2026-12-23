@@ -105,6 +105,33 @@ rebuilds the packages and publishes them to a GitHub release after validation.
 Release PR CI only uploads workflow artifacts. The Release packages workflow
 can also be run manually on a branch to build artifacts without publishing.
 
+## Refreshing the AppImage build container
+
+The AppImage job uses a copy of KDE neon's `plasma:user` image in
+`ghcr.io/kstorbakken/plasmaspan-neon`. CI checks for public access to the
+pinned image before starting the build. If the mirror is unavailable, it
+requests the same digest directly from KDE.
+
+1. On GitHub, open **Actions → Refresh KDE neon mirror → Run workflow**
+   on `main`. Leave the digest blank to copy the current upstream image,
+   or supply a specific `sha256:…` digest from KDE's registry.
+2. The workflow copies the Linux image without running it, verifies the
+   mirrored manifest against the upstream digest, and prints the pinned
+   image reference in the run summary. It uses the repository token.
+3. To adopt that image, update the `digest` in the `neon` job in
+   `.github/workflows/build.yml` in a pull request. Check the Wayland test
+   and run **Release packages** on the branch to verify packaging before
+   merging. A refresh alone leaves the current build image in place.
+
+If KDE denies access to a hosted runner, run the same copy locally on Linux
+with Skopeo installed. Sign in to GHCR with package write access using
+`skopeo login ghcr.io`, then run `packaging/mirror-neon.sh` with the desired
+`sha256:…` argument. Omitting it copies the current KDE neon user image.
+For a first upload, link the package to the PlasmaSpan repository, grant
+the repository write access under **Manage Actions access**, and set the
+package visibility to **Public** so pull requests can fetch it anonymously.
+Keep previous image tags so older releases can still be rebuilt.
+
 ## Matching another environment
 
 A container does not need to use the same distribution as its host. The Arch

@@ -1,0 +1,45 @@
+name: Refresh KDE neon mirror
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Optional sha256 digest. Leave blank to mirror the current KDE neon user image.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: neon-mirror
+
+jobs:
+  mirror:
+    if: github.repository == 'kstorbakken/plasmaspan' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Skopeo if needed
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+
+      - name: Copy and verify the KDE neon image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ inputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/ghcr.json"
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '%s' "$GHCR_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          unset GHCR_TOKEN
+          packaging/mirror-neon.sh "$DIGEST"

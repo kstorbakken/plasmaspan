@@ -16,6 +16,8 @@ and applies the pieces together. You can also export the crops for your own use.
 - Fit a continuous panorama, stretch to fill, or adjust the image by hand.
 - Span a wallpaper across your monitors on the desktop or the lock screen.
 - Align displays with different pixel densities, heights, and bezel gaps.
+- [Re-crop saved sets](docs/usage.md#saved-wallpaper-sets) in one batch after
+  changing your monitor layout or calibration.
 - Preview on the desktop with automatic restoration of your previous wallpaper.
 - Organize saved sets into [collections](docs/usage.md#collections) and rotate
   them on the desktop and lock screen while the app is closed.
