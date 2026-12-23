@@ -168,6 +168,11 @@ original rendering cannot be recovered.
 Re-cropping needs the original image because the saved crops only contain the
 areas that were visible before.
 
+Replacing or batch re-cropping a set automatically removes unused old crops
+after the new ones are saved. If Plasma still references an old file or its
+usage cannot be checked, PlasmaSpan leaves it in place and tries again when
+you replace or reapply that set, including on the lock screen.
+
 To span the Plasma lock screen, select a set and click **Set as Lock Screen**.
 The set must match your current display layout. The app installs its bundled
 wallpaper plugin for your account on first use. The next time you lock the

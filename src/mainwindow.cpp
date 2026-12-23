@@ -365,6 +365,8 @@ void MainWindow::replaceLibrarySet() {
         showOperationError(result);
         return;
     }
+    DBusPlasmaApplicator plasma;
+    SetLibrary(QFileInfo(replacementSet->directory).absolutePath()).pruneUnusedCrops({replacementSet->id}, plasma);
     replacementSet.reset();
     saveUpdateButton->hide();
     QMessageBox::information(this, tr("Library Set Updated"),

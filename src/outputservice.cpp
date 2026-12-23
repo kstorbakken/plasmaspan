@@ -628,7 +628,8 @@ OperationResult OutputService::writeManaged(const QImage &image, const QSize &or
     if (replacement || previous.contains("retiredCrops")) {
         QSet<QString> retired;
         for (const auto &value : previous.value("retiredCrops").toArray()) retired.insert(value.toString());
-        // Preserve files that a desktop or lock screen may still be using.
+        // Publish ownership before cleanup. A failed or interrupted cleanup
+        // leaves the previous files tracked for a later attempt.
         for (const auto &value : previousCrops) {
             const QString relative = value.toObject().value("path").toString();
             if (SetLibrary::isManagedCropFileName(relative)) retired.insert(relative);
@@ -854,7 +855,7 @@ print('PLASMASPAN_REFERENCES ' + JSON.stringify(references));
     if (reply.type() == QDBusMessage::ErrorMessage || !match.hasMatch()
         || parseError.error != QJsonParseError::NoError || !document.isArray())
         return OperationResult::failure(OperationError::Plasma,
-            QObject::tr("Could not verify Plasma wallpaper references. The set was not deleted."));
+            QObject::tr("Could not verify Plasma wallpaper references."));
     QStringList paths;
     for (const auto &value : document.array()) {
         if (!value.isString())
@@ -867,7 +868,7 @@ print('PLASMASPAN_REFERENCES ' + JSON.stringify(references));
     QFile configFile(configPath);
     if (configPath.isEmpty() || !configFile.open(QIODevice::ReadOnly))
         return OperationResult::failure(OperationError::Plasma,
-                QObject::tr("Could not read saved Plasma wallpaper references. The set was not deleted."));
+                QObject::tr("Could not read saved Plasma wallpaper references."));
     KConfig config(configPath, KConfig::SimpleConfig);
     const auto collect = [&paths](const auto &self, const KConfigGroup &group) -> void {
         for (const auto &key : group.keyList()) {

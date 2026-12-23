@@ -113,7 +113,7 @@ bool SetLibrary::isManagedCropFileName(const QString &name) {
     return generated.match(name).hasMatch();
 }
 
-OperationResult SetLibrary::load(const QString &id, WallpaperSet *set) const {
+OperationResult SetLibrary::loadManifest(const QString &id, WallpaperSet *set) const {
     if (set == nullptr) return failure(QObject::tr("No set output was provided."));
     *set = {};
     set->id = id;
@@ -137,6 +137,13 @@ OperationResult SetLibrary::load(const QString &id, WallpaperSet *set) const {
         return failure(QObject::tr("The set manifest is invalid or uses an unsupported version."));
     set->name = m.value("name").toString();
     if (set->name.isEmpty()) set->name = m.value("sourceName").toString(id);
+    return OperationResult::ok();
+}
+
+OperationResult SetLibrary::load(const QString &id, WallpaperSet *set) const {
+    const auto loaded = loadManifest(id, set);
+    if (!loaded.success) return loaded;
+    const auto &m = set->manifest;
     QSet<QString> paths;
     QSet<int> numbers;
     QList<QRect> geometries;
@@ -352,6 +359,11 @@ OperationResult SetLibrary::reapply(const QString &id, const QList<QRect> &layou
     if (result.success) set.manifest.remove("error");
     else set.manifest.insert("error", result.message);
     const auto saved = save(set);
+    if (saved.success && result.success && !set.retiredPaths.isEmpty()) {
+        lock.unlock();
+        previewLock.unlock();
+        pruneUnusedCrops({id}, applicator);
+    }
     return saved.success ? result : saved;
 }
 
@@ -436,7 +448,122 @@ OperationResult SetLibrary::applyLockScreen(const QString &id, const QList<Monit
                 QObject::tr("Could not save the lock screen wallpaper settings."));
         }
     }
+    if (!set.retiredPaths.isEmpty()) {
+        lock.unlock();
+        DBusPlasmaApplicator plasma;
+        pruneUnusedCrops({id}, plasma);
+    }
     return OperationResult::ok(set.paths);
+}
+
+namespace {
+OperationResult wallpaperReferences(PlasmaApplicator &applicator) {
+    auto result = applicator.wallpaperReferences();
+    if (!result.success) return result;
+    const KConfig lockScreenConfig(lockScreenConfigName, KConfig::NoGlobals);
+    if (lockScreenConfig.accessMode() == KConfig::NoAccess
+        && !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, lockScreenConfigName).isEmpty())
+        return OperationResult::failure(OperationError::Plasma,
+            QObject::tr("Could not read the lock screen wallpaper settings."));
+    const auto greeter = lockScreenConfig.group("Greeter");
+    const QString plugin = greeter.readEntry("WallpaperPlugin", imageWallpaperPlugin);
+    const auto wallpaper = greeter.group("Wallpaper").group(plugin).group("General");
+    if (plugin == splitWallpaperPlugin) {
+        auto crops = QJsonDocument::fromJson(wallpaper.readEntry("ScreenCrops", QString()).toUtf8()).array();
+        const QUrl stateUrl(wallpaper.readEntry("LiveState", QString()));
+        if (!stateUrl.isEmpty()) {
+            const QString statePath = stateUrl.toLocalFile();
+            const QSettings state(statePath, QSettings::IniFormat);
+            const auto slide = QJsonDocument::fromJson(state.value("CurrentSlide").toString().toUtf8()).object();
+            crops = slide.value("crops").toArray();
+            if (statePath.isEmpty() || state.status() != QSettings::NoError)
+                return OperationResult::failure(OperationError::Plasma,
+                    QObject::tr("Could not read the current lock screen wallpaper."));
+        }
+        if (crops.isEmpty())
+            return OperationResult::failure(OperationError::Plasma,
+                QObject::tr("Could not read the current lock screen wallpaper."));
+        for (const auto &crop : crops) {
+            const QString url = crop.toObject().value("url").toString();
+            if (!QUrl(url).isLocalFile())
+                return OperationResult::failure(OperationError::Plasma,
+                    QObject::tr("Could not read the current lock screen wallpaper."));
+            result.paths.append(url);
+        }
+    } else {
+        result.paths.append(wallpaper.readPathEntry("Image", QString()));
+        result.paths.append(wallpaper.readPathEntry("SlidePaths", QStringList()));
+    }
+    return result;
+}
+
+bool referencesPath(const QStringList &references, const QString &target) {
+    const QFileInfo file(target);
+    const QString absolute = QDir::cleanPath(file.absoluteFilePath());
+    const QString canonical = file.canonicalFilePath();
+    for (const auto &reference : references) {
+        if (reference.isEmpty()) continue;
+        const QUrl url(reference);
+        const QFileInfo ref(url.isLocalFile() ? url.toLocalFile() : reference);
+        const auto overlaps = [&](const QString &path, const QString &other) {
+            if (path.isEmpty() || other.isEmpty()) return false;
+            return path == other || (file.isDir() && other.startsWith(path + '/'))
+                || (ref.isDir() && path.startsWith(other == "/" ? other : other + '/'));
+        };
+        if (overlaps(absolute, QDir::cleanPath(ref.absoluteFilePath()))
+            || overlaps(canonical, ref.canonicalFilePath())) return true;
+    }
+    return false;
+}
+}
+
+// Run only after publishing a replacement or applying an updated set. If we
+// cannot prove a crop is unused, leave it tracked for the next attempt.
+void SetLibrary::pruneUnusedCrops(const QStringList &ids, PlasmaApplicator &applicator) const {
+    if (ids.isEmpty()) return;
+    // A temporary preview hides the references it will restore when it ends.
+    QDir().mkpath(QFileInfo(WallpaperPreview::lockPath()).absolutePath());
+    QLockFile previewLock(WallpaperPreview::lockPath());
+    previewLock.setStaleLockTime(0);
+    if (!previewLock.tryLock()) return;
+    QLockFile lock(QDir(root).filePath(".operation.lock"));
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock()) return;
+
+    QList<WallpaperSet> pending;
+    for (const auto &id : ids) {
+        WallpaperSet set;
+        if (load(id, &set).success && set.problem.isEmpty() && !set.retiredPaths.isEmpty())
+            pending.append(set);
+    }
+    if (pending.isEmpty()) return;
+    const auto references = wallpaperReferences(applicator);
+    if (!references.success) return;
+
+    // An image opened from a set folder may itself be another set's original.
+    QSet<QString> sources;
+    for (const auto &id : QDir(root).entryList({"set-*"}, QDir::Dirs | QDir::NoSymLinks)) {
+        WallpaperSet set;
+        if (!loadManifest(id, &set).success) continue;
+        const auto source = set.manifest.value("sourcePath").toString();
+        if (!source.isEmpty()) sources.insert(QFileInfo(source).canonicalFilePath());
+    }
+
+    for (auto &set : pending) {
+        QJsonArray remaining;
+        for (const auto &path : set.retiredPaths) {
+            const QFileInfo file(path);
+            if (!file.exists() && !file.isSymLink()) continue;
+            if (file.isFile() && !file.isSymLink() && !sources.contains(file.canonicalFilePath())
+                && !referencesPath(references.paths, path) && QFile::remove(path)) continue;
+            remaining.append(file.fileName());
+        }
+        if (remaining.size() == set.retiredPaths.size()) continue;
+        if (remaining.isEmpty()) set.manifest.remove("retiredCrops");
+        else set.manifest.insert("retiredCrops", remaining);
+        // Missing files are harmless if the manifest save needs to be retried.
+        save(set);
+    }
 }
 
 OperationResult SetLibrary::remove(const QString &id, PlasmaApplicator &applicator) const {
@@ -455,47 +582,11 @@ OperationResult SetLibrary::remove(const QString &id, PlasmaApplicator &applicat
     for (const auto &entry : entries)
         if (!owned.contains(entry) || QFileInfo(directory.filePath(entry)).isDir())
             return failure(QObject::tr("The set directory contains unrecognized files; it was not deleted."));
-    result = applicator.wallpaperReferences();
+    result = wallpaperReferences(applicator);
     if (!result.success) return result;
-    const KConfig lockScreenConfig(lockScreenConfigName, KConfig::NoGlobals);
-    if (lockScreenConfig.accessMode() == KConfig::NoAccess
-        && !QStandardPaths::locate(QStandardPaths::GenericConfigLocation, lockScreenConfigName).isEmpty())
+    if (referencesPath(result.paths, set.directory))
         return OperationResult::failure(OperationError::Plasma,
-            QObject::tr("Could not read the lock screen wallpaper settings."));
-    const auto greeter = lockScreenConfig.group("Greeter");
-    const QString plugin = greeter.readEntry("WallpaperPlugin", imageWallpaperPlugin);
-    const auto wallpaper = greeter.group("Wallpaper").group(plugin).group("General");
-    if (plugin == splitWallpaperPlugin) {
-        auto crops = QJsonDocument::fromJson(wallpaper.readEntry("ScreenCrops", QString()).toUtf8()).array();
-        const QUrl stateUrl(wallpaper.readEntry("LiveState", QString()));
-        if (!stateUrl.isEmpty()) {
-            const QString statePath = stateUrl.toLocalFile();
-            const QSettings state(statePath, QSettings::IniFormat);
-            const auto slide = QJsonDocument::fromJson(state.value("CurrentSlide").toString().toUtf8()).object();
-            crops = slide.value("crops").toArray();
-            if (statePath.isEmpty() || state.status() != QSettings::NoError || crops.isEmpty())
-                return OperationResult::failure(OperationError::Plasma,
-                    QObject::tr("Could not read the current lock screen wallpaper."));
-        }
-        for (const auto &crop : crops) result.paths.append(crop.toObject().value("url").toString());
-    } else {
-        result.paths.append(wallpaper.readPathEntry("Image", QString()));
-        result.paths.append(wallpaper.readPathEntry("SlidePaths", QStringList()));
-    }
-    for (const auto &reference : result.paths) {
-        if (reference.isEmpty()) continue;
-        const QUrl url(reference);
-        const QString path = url.isLocalFile() ? url.toLocalFile() : reference;
-        const QString absolute = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-        const QString canonical = QFileInfo(path).canonicalFilePath();
-        const QString prefix = QFileInfo(set.directory).canonicalFilePath() + '/';
-        if (absolute == QDir::cleanPath(set.directory) || absolute.startsWith(set.directory + '/')
-            || canonical.startsWith(prefix)
-            || (QFileInfo(path).isDir() && (set.directory.startsWith(absolute + '/')
-                || prefix.startsWith(canonical + '/'))))
-            return OperationResult::failure(OperationError::Plasma,
-                QObject::tr("Plasma still references this set. Replace it wherever it is used on the desktop or lock screen, then try again."));
-    }
+            QObject::tr("Plasma still references this set. Replace it wherever it is used on the desktop or lock screen, then try again."));
     for (const auto &path : cropFiles)
         if (QFileInfo::exists(path) && !QFile::remove(path))
             return failure(QObject::tr("Could not delete %1.").arg(path));

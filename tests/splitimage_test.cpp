@@ -158,6 +158,7 @@ private slots:
     void automaticRecropCoversRecalibratedLayout();
     void libraryRecropsOutdatedSetsInBulk();
     void replacingSetHandlesConflictsAndKeepsPreviousFiles();
+    void cleanupOnlyRemovesUnusedPreviousCrops();
     void physicalLayoutCompensatesForPixelDensity();
     void physicalMeasurementsHandleRotationAndInvalidData();
     void physicalMeasurementsPersistSeparately();
@@ -1439,8 +1440,16 @@ void SplitImageTest::libraryAppliesLockScreenAcrossDisplays() {
     FakePlasmaApplicator plasma(true);
     plasma.references = OperationResult::ok();
     QVERIFY(!library.remove(set.id, plasma).success);
+    image.fill(Qt::red);
+    const auto updated = OutputService::replaceManaged(set, image, image.size(), screens, {},
+                                                       OutputFormat::Png, 90, {});
+    QVERIFY(updated.success);
+    library.pruneUnusedCrops({set.id}, plasma);
+    for (const auto &path : saved.paths) QVERIFY(QFileInfo::exists(path));
     greeter.writeEntry("WallpaperPlugin", "org.kde.color");
     QVERIFY(config.sync());
+    QVERIFY(library.reapply(set.id, {screens[0].desktopGeometry, screens[1].desktopGeometry}, plasma).success);
+    for (const auto &path : saved.paths) QVERIFY(!QFileInfo::exists(path));
     QVERIFY(library.remove(set.id, plasma).success);
 }
 
@@ -1861,8 +1870,8 @@ void SplitImageTest::libraryRecropsFromSource() {
     QCOMPARE(saved.pixelColor(saved.rect().center()), rendered.pixelColor(crop.topLeft() + saved.rect().center()));
     if (panoramaSize.isEmpty()) QVERIFY(updated.manifest.value("panoramaSize").isNull());
     else QCOMPARE(updated.manifest.value("panoramaSize").toObject().value("width").toInt(), panoramaSize.width());
-    QVERIFY(QFileInfo::exists(old.paths.first()));
-    QVERIFY(updated.retiredPaths.contains(old.paths.first()));
+    // A live Plasma session may have confirmed that the old file is unused.
+    QCOMPARE(updated.retiredPaths.contains(old.paths.first()), QFileInfo::exists(old.paths.first()));
     SlideshowSettings reloaded;
     QVERIFY(slideshow.load(&reloaded).success);
     QCOMPARE(reloaded.setIds, playlist.setIds);
@@ -2186,6 +2195,65 @@ void SplitImageTest::replacingSetHandlesConflictsAndKeepsPreviousFiles() {
     QVERIFY(!QFileInfo::exists(old.paths.first()));
     QVERIFY(!QFileInfo::exists(updated.paths.first()));
     QVERIFY(QFileInfo::exists(savedOld.paths.first()));
+}
+
+void SplitImageTest::cleanupOnlyRemovesUnusedPreviousCrops() {
+    QTemporaryDir folder;
+    const auto root = folder.filePath("Library #1");
+    SetLibrary library(root);
+    QImage image(20, 10, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    const QList<ScreenCrop> screens{{"a", 1, {0, 0, 10, 10}, {0, 0, 10, 10}},
+                                    {"b", 2, {10, 0, 10, 10}, {10, 0, 10, 10}}};
+    const auto saved = OutputService::saveManaged(image, image.size(), screens, "red.png", {}, root);
+    QVERIFY(saved.success);
+    const auto original = library.sets().first();
+    image.fill(Qt::green);
+    const auto updated = OutputService::replaceManaged(original, image, image.size(), screens, {},
+                                                       OutputFormat::Png, 90, {});
+    QVERIFY(updated.success);
+    const auto first = saved.paths.first();
+    const auto second = saved.paths.last();
+    const auto extra = QDir(original.directory).filePath("screen-9-0123456789abcdef.png");
+    QVERIFY(image.save(extra));
+    FakePlasmaApplicator plasma(true);
+    const auto cleanup = [&] { library.pruneUnusedCrops({original.id}, plasma); };
+    cleanup(); // Unknown Plasma state must leave both files tracked.
+    QVERIFY(QFileInfo::exists(first) && QFileInfo::exists(second));
+    plasma.references = OperationResult::ok({root});
+    cleanup();
+    QVERIFY(QFileInfo::exists(first) && QFileInfo::exists(second));
+    plasma.references = OperationResult::ok({QUrl::fromLocalFile(first).toString(QUrl::FullyEncoded),
+                                              updated.paths.last()});
+    QLockFile preview(WallpaperPreview::lockPath());
+    QVERIFY(preview.tryLock());
+    cleanup();
+    QVERIFY(QFileInfo::exists(second));
+    preview.unlock();
+    cleanup();
+    QVERIFY(QFileInfo::exists(first) && !QFileInfo::exists(second));
+    WallpaperSet current;
+    QVERIFY(library.load(original.id, &current).success);
+    QCOMPARE(current.retiredPaths, QStringList{first});
+    QCOMPARE(current.paths, updated.paths);
+    plasma.references = OperationResult::ok();
+    const auto source = QImage(first);
+    const auto derived = OutputService::saveManaged(source, source.size(),
+        {{"a", 1, source.rect(), source.rect()}}, "derived.png", first, root);
+    QVERIFY(derived.success);
+    cleanup();
+    QVERIFY(QFileInfo::exists(first));
+    QVERIFY(library.remove(QFileInfo(derived.manifestPath).dir().dirName(), plasma).success);
+    QVERIFY(QFile::remove(first));
+    QVERIFY(QFile::link(extra, first));
+    cleanup();
+    QVERIFY(QFileInfo(first).isSymLink());
+    QVERIFY(QFile::remove(first));
+    cleanup(); // A missing previous file can be forgotten.
+    QVERIFY(library.load(original.id, &current).success);
+    QVERIFY(!current.manifest.contains("retiredCrops"));
+    QVERIFY(current.problem.isEmpty());
+    QVERIFY(QFileInfo::exists(extra));
 }
 
 void SplitImageTest::physicalLayoutCompensatesForPixelDensity() {
