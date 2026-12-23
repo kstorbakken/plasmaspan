@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(plasmaspan VERSION 1.9.0 LANGUAGES CXX)
+project(plasmaspan VERSION 1.9.1 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
